@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D HTML5 Game</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-wrapper">
+    <header class="hud">
+      <div class="hud-item">Score: <span id="score">0</span></div>
+      <div class="hud-item">Best: <span id="highScore">0</span></div>
+      <div class="hud-item">Lives: <span id="lives">3</span></div>
+    </header>
+
+    <div class="canvas-container">
+      <canvas id="gameCanvas" width="800" height="500"></canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-content">
+          <h1 id="overlayTitle">Star Collector</h1>
+          <p id="overlayMessage">Use Arrow Keys or WASD to move. Collect stars and dodge hazards.</p>
+          <button id="startBtn" type="button">Start Game</button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="controls-hint">
+      Move: <kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> &nbsp;|&nbsp;
+      Pause: <kbd>P</kbd> or <kbd>Esc</kbd>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
