@@ -33,6 +33,20 @@ const GROUND_Y = GAME_HEIGHT - 44;
 const GRAVITY = 1280;
 const JUMP_VELOCITY = -540;
 
+// Symmetrical stained-glass platforms inside the rose window (one-way)
+const platforms = [
+  // Tier 1 (lower left & right)
+  { x: 110, y: 368, w: 165, h: 16, color: "#3a86ff" },
+  { x: 525, y: 368, w: 165, h: 16, color: "#3a86ff" },
+  // Tier 2 (center)
+  { x: 310, y: 280, w: 180, h: 16, color: "#f4a261" },
+  // Tier 3 (upper left & right)
+  { x: 145, y: 192, w: 150, h: 16, color: "#2a9d8f" },
+  { x: 505, y: 192, w: 150, h: 16, color: "#2a9d8f" },
+  // Tier 4 (top crown)
+  { x: 325, y: 112, w: 150, h: 16, color: "#e63946" },
+];
+
 const player = {
   x: GAME_WIDTH / 2,
   y: GROUND_Y - 22,
@@ -114,10 +128,22 @@ function distance(a, b) {
 }
 
 function spawnStar() {
-  const padding = 36;
+  // Pick a random platform or the ground so the star is always reachable
+  const useGround = Math.random() < 0.2;
+  if (useGround) {
+    star = {
+      x: randomRange(60, GAME_WIDTH - 60),
+      y: GROUND_Y - 26,
+      radius: 10,
+      pulse: 0,
+    };
+    return;
+  }
+
+  const plat = platforms[Math.floor(Math.random() * platforms.length)];
   star = {
-    x: randomRange(padding, GAME_WIDTH - padding),
-    y: randomRange(padding, GAME_HEIGHT - padding),
+    x: randomRange(plat.x + 22, plat.x + plat.w - 22),
+    y: plat.y - 26,
     radius: 10,
     pulse: 0,
   };
@@ -280,12 +306,33 @@ function update(dt) {
 
   // Gravity & vertical integration
   const wasOnGround = player.onGround;
+  const prevBottom = player.y + player.radius;
   player.vy += GRAVITY * dt;
   player.x += player.vx * dt;
   player.y += player.vy * dt;
 
+  // One-way platform collisions (only when falling)
+  let landed = false;
+  if (player.vy >= 0) {
+    const newBottom = player.y + player.radius;
+    for (const plat of platforms) {
+      const withinX = player.x + player.radius * 0.6 > plat.x && player.x - player.radius * 0.6 < plat.x + plat.w;
+      if (withinX && prevBottom <= plat.y + 6 && newBottom >= plat.y) {
+        player.y = plat.y - player.radius;
+        if (!wasOnGround && player.vy > 180) {
+          player.scaleX = 1.26;
+          player.scaleY = 0.76;
+          spawnDust(player.x, plat.y, 7);
+        }
+        player.vy = 0;
+        landed = true;
+        break;
+      }
+    }
+  }
+
   // Floor collision
-  if (player.y + player.radius >= GROUND_Y) {
+  if (!landed && player.y + player.radius >= GROUND_Y) {
     player.y = GROUND_Y - player.radius;
     if (!wasOnGround && player.vy > 180) {
       player.scaleX = 1.28;
@@ -293,10 +340,10 @@ function update(dt) {
       spawnDust(player.x, GROUND_Y, 9);
     }
     player.vy = 0;
-    player.onGround = true;
-  } else {
-    player.onGround = false;
+    landed = true;
   }
+
+  player.onGround = landed;
 
   // Clamp player inside horizontal canvas bounds
   player.x = Math.max(player.radius, Math.min(GAME_WIDTH - player.radius, player.x));
@@ -750,8 +797,55 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function drawPlatforms() {
+  for (const plat of platforms) {
+    ctx.save();
+
+    // Soft drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.beginPath();
+    ctx.roundRect(plat.x + 2, plat.y + 5, plat.w, plat.h, 6);
+    ctx.fill();
+
+    // Dark stone platform body
+    const bodyGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
+    bodyGrad.addColorStop(0, "#3b334a");
+    bodyGrad.addColorStop(1, "#181422");
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+    ctx.fill();
+
+    // Glowing stained-glass top bevel
+    ctx.fillStyle = plat.color;
+    ctx.shadowColor = plat.color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.roundRect(plat.x + 3, plat.y + 1, plat.w - 6, 5, 3);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Lead outline
+    ctx.strokeStyle = "#10111a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+    ctx.stroke();
+
+    // Gold corner rivets
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath();
+    ctx.arc(plat.x + 10, plat.y + plat.h * 0.62, 2.2, 0, Math.PI * 2);
+    ctx.arc(plat.x + plat.w - 10, plat.y + plat.h * 0.62, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
 function render() {
   drawBackground();
+  drawPlatforms();
   drawGroundAndDust();
   drawStar();
   drawHazards();
