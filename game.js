@@ -29,15 +29,31 @@ const state = {
   hazardSpawnTimer: 0,
 };
 
+const GROUND_Y = GAME_HEIGHT - 44;
+const GRAVITY = 1280;
+const JUMP_VELOCITY = -540;
+
 const player = {
   x: GAME_WIDTH / 2,
-  y: GAME_HEIGHT / 2,
-  radius: 16,
-  speed: 280,
+  y: GROUND_Y - 22,
+  vx: 0,
+  vy: 0,
+  radius: 22,
+  maxSpeed: 310,
+  accel: 1900,
+  friction: 1500,
+  facing: 1,
+  onGround: false,
+  coyoteTimer: 0,
+  scaleX: 1,
+  scaleY: 1,
+  runCycle: 0,
   color: "#5ce1e6",
   invulnerableTimer: 0,
+  trail: [],
 };
 
+let dustParticles = [];
 let star = null;
 let hazards = [];
 
@@ -148,9 +164,19 @@ function resetGame() {
   state.hazardSpawnTimer = 0;
 
   player.x = GAME_WIDTH / 2;
-  player.y = GAME_HEIGHT / 2;
+  player.y = GROUND_Y - player.radius;
+  player.vx = 0;
+  player.vy = 0;
+  player.facing = 1;
+  player.onGround = true;
+  player.coyoteTimer = 0;
+  player.scaleX = 1;
+  player.scaleY = 1;
+  player.runCycle = 0;
   player.invulnerableTimer = 0;
+  player.trail = [];
 
+  dustParticles = [];
   hazards = [];
   spawnStar();
   updateHUD();
@@ -199,26 +225,107 @@ function gameOver() {
 // ---------------------------------------------------------------------------
 // Update Loop
 // ---------------------------------------------------------------------------
+function spawnDust(x, y, count = 7) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.PI + Math.random() * Math.PI;
+    const speed = randomRange(40, 130);
+    dustParticles.push({
+      x: x + randomRange(-10, 10),
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed * 0.45 - 20,
+      size: randomRange(2.5, 5.5),
+      life: 1,
+      decay: randomRange(2.2, 3.6),
+    });
+  }
+}
+
 function update(dt) {
   if (state.mode !== "playing") return;
 
-  // Player movement
+  // Horizontal smooth movement (acceleration + friction)
   let moveX = 0;
-  let moveY = 0;
   if (keys.has("arrowleft") || keys.has("a")) moveX -= 1;
   if (keys.has("arrowright") || keys.has("d")) moveX += 1;
-  if (keys.has("arrowup") || keys.has("w")) moveY -= 1;
-  if (keys.has("arrowdown") || keys.has("s")) moveY += 1;
 
-  if (moveX !== 0 || moveY !== 0) {
-    const length = Math.hypot(moveX, moveY);
-    player.x += (moveX / length) * player.speed * dt;
-    player.y += (moveY / length) * player.speed * dt;
+  if (moveX !== 0) {
+    player.vx += moveX * player.accel * dt;
+    player.facing = moveX;
+  } else {
+    const drop = player.friction * dt;
+    if (Math.abs(player.vx) <= drop) player.vx = 0;
+    else player.vx -= Math.sign(player.vx) * drop;
   }
 
-  // Clamp player inside canvas bounds
+  player.vx = Math.max(-player.maxSpeed, Math.min(player.maxSpeed, player.vx));
+
+  // Coyote time for responsive jumping
+  if (player.onGround) {
+    player.coyoteTimer = 0.1;
+  } else {
+    player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+  }
+
+  // Jump input
+  const jumpPressed = keys.has(" ") || keys.has("w") || keys.has("arrowup");
+  if (jumpPressed && player.coyoteTimer > 0) {
+    player.vy = JUMP_VELOCITY;
+    player.onGround = false;
+    player.coyoteTimer = 0;
+    player.scaleX = 0.78;
+    player.scaleY = 1.28;
+    spawnDust(player.x, GROUND_Y, 6);
+  }
+
+  // Gravity & vertical integration
+  const wasOnGround = player.onGround;
+  player.vy += GRAVITY * dt;
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // Floor collision
+  if (player.y + player.radius >= GROUND_Y) {
+    player.y = GROUND_Y - player.radius;
+    if (!wasOnGround && player.vy > 180) {
+      player.scaleX = 1.28;
+      player.scaleY = 0.74;
+      spawnDust(player.x, GROUND_Y, 9);
+    }
+    player.vy = 0;
+    player.onGround = true;
+  } else {
+    player.onGround = false;
+  }
+
+  // Clamp player inside horizontal canvas bounds
   player.x = Math.max(player.radius, Math.min(GAME_WIDTH - player.radius, player.x));
-  player.y = Math.max(player.radius, Math.min(GAME_HEIGHT - player.radius, player.y));
+
+  // Smoothly relax squash & stretch back to (1, 1)
+  const relax = 1 - Math.exp(-14 * dt);
+  player.scaleX += (1 - player.scaleX) * relax;
+  player.scaleY += (1 - player.scaleY) * relax;
+
+  // Running cycle animation
+  if (player.onGround && Math.abs(player.vx) > 20) {
+    player.runCycle += dt * Math.abs(player.vx) * 0.048;
+  } else {
+    player.runCycle += dt * 1.5;
+  }
+
+  // Update glowing scarf/trail
+  player.trail.unshift({ x: player.x - player.facing * 8, y: player.y + 2 });
+  if (player.trail.length > 10) player.trail.pop();
+
+  // Update dust particles
+  for (let i = dustParticles.length - 1; i >= 0; i--) {
+    const p = dustParticles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 120 * dt;
+    p.life -= p.decay * dt;
+    if (p.life <= 0) dustParticles.splice(i, 1);
+  }
 
   if (player.invulnerableTimer > 0) {
     player.invulnerableTimer -= dt;
@@ -533,23 +640,119 @@ function drawHazards() {
   ctx.restore();
 }
 
+function drawGroundAndDust() {
+  // Ornate stone ledge at the bottom of the rose window
+  ctx.save();
+  const ledgeGrad = ctx.createLinearGradient(0, GROUND_Y, 0, GAME_HEIGHT);
+  ledgeGrad.addColorStop(0, "#3a3248");
+  ledgeGrad.addColorStop(0.25, "#1f1a2b");
+  ledgeGrad.addColorStop(1, "#0d0a14");
+  ctx.fillStyle = ledgeGrad;
+  ctx.fillRect(0, GROUND_Y, GAME_WIDTH, GAME_HEIGHT - GROUND_Y);
+
+  // Subtle gold trim line
+  ctx.strokeStyle = "rgba(255, 209, 102, 0.45)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y + 1);
+  ctx.lineTo(GAME_WIDTH, GROUND_Y + 1);
+  ctx.stroke();
+
+  // Dust particles
+  for (const p of dustParticles) {
+    ctx.globalAlpha = Math.max(0, p.life) * 0.7;
+    ctx.fillStyle = "#ffe6a7";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawPlayer() {
   ctx.save();
   if (player.invulnerableTimer > 0 && Math.floor(player.invulnerableTimer * 10) % 2 === 0) {
     ctx.globalAlpha = 0.4;
   }
 
-  ctx.fillStyle = player.color;
+  // Soft ground shadow (shrinks when jumping higher)
+  const heightAboveGround = Math.max(0, GROUND_Y - (player.y + player.radius));
+  const shadowScale = Math.max(0.35, 1 - heightAboveGround / 260);
+  ctx.save();
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.beginPath();
+  ctx.ellipse(player.x, GROUND_Y + 2, 18 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Flowing glowing scarf / trail
+  for (let i = player.trail.length - 1; i >= 0; i--) {
+    const pt = player.trail[i];
+    const t = 1 - i / player.trail.length;
+    ctx.fillStyle = `rgba(92, 225, 230, ${t * 0.45})`;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y + Math.sin(player.runCycle + i * 0.5) * 2, 6 + t * 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Character transform with lean, bob, and squash & stretch
+  const speedRatio = player.vx / player.maxSpeed;
+  const bob = player.onGround && Math.abs(player.vx) > 20 ? Math.abs(Math.sin(player.runCycle * 2)) * -4 : Math.sin(player.runCycle) * 1.5;
+  const lean = speedRatio * 0.16;
+
+  ctx.translate(player.x, player.y + player.radius + bob);
+  ctx.rotate(lean);
+  ctx.scale(player.scaleX, player.scaleY);
+  ctx.translate(0, -player.radius);
+
+  // Animated legs
+  const legSwing = player.onGround && Math.abs(player.vx) > 20 ? Math.sin(player.runCycle * 2) * 8 : (player.onGround ? 0 : -4);
+  ctx.fillStyle = "#162436";
+  ctx.beginPath();
+  ctx.roundRect(-9 + legSwing * 0.5, 10, 7, 13, 3.5);
+  ctx.roundRect(2 - legSwing * 0.5, 10, 7, 13, 3.5);
+  ctx.fill();
+
+  // Glowing body / cloak
   ctx.shadowColor = player.color;
   ctx.shadowBlur = 16;
+  const bodyGrad = ctx.createRadialGradient(-4, -8, 3, 0, 0, player.radius + 4);
+  bodyGrad.addColorStop(0, "#c8ffff");
+  bodyGrad.addColorStop(0.5, player.color);
+  bodyGrad.addColorStop(1, "#1e6f9f");
+  ctx.fillStyle = bodyGrad;
   ctx.beginPath();
-  ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+  ctx.arc(0, -2, player.radius - 2, 0, Math.PI * 2);
   ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Lead outline for stained-glass coherence
+  ctx.strokeStyle = "#10121c";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Expressive eyes facing movement direction
+  const eyeOffsetX = player.facing * 5;
+  const eyeOffsetY = player.vy < -80 ? -5 : player.vy > 120 ? -1 : -3;
+  ctx.fillStyle = "#0e1320";
+  ctx.beginPath();
+  ctx.ellipse(eyeOffsetX - 4, eyeOffsetY, 2.8, 3.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(eyeOffsetX + 4, eyeOffsetY, 2.8, 3.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eye sparkles
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(eyeOffsetX - 4.7, eyeOffsetY - 1.2, 1.1, 0, Math.PI * 2);
+  ctx.arc(eyeOffsetX + 3.3, eyeOffsetY - 1.2, 1.1, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.restore();
 }
 
 function render() {
   drawBackground();
+  drawGroundAndDust();
   drawStar();
   drawHazards();
   drawPlayer();
