@@ -31,6 +31,9 @@ const state = {
   lives: 3,
   lastTime: 0,
   hazardSpawnTimer: 0,
+  guideStep: 0,      // 0: move, 1: jump, 2: feel beat, 3: collect star, 4: done
+  guideBeatCount: 0,
+  guideStartX: 0,
 };
 
 const GROUND_Y = GAME_HEIGHT - 44;
@@ -231,17 +234,22 @@ function resetGame() {
   player.trail = [];
   player.currentPlatform = null;
 
-  metronome.tempoIndex = 1;
-  metronome.bpm = TEMPO_PHASES[1].bpm;
-  metronome.tempoName = TEMPO_PHASES[1].name;
+  // Start beginner-friendly at calm ANDANTE (64 BPM) tempo
+  metronome.tempoIndex = 0;
+  metronome.bpm = TEMPO_PHASES[0].bpm;
+  metronome.tempoName = TEMPO_PHASES[0].name;
   metronome.phase = 0;
   metronome.swing = 0;
   metronome.beatPulse = 0;
   metronome.lastBeat = -1;
   metronome.beatsInTempo = 0;
-  metronome.bannerText = "";
-  metronome.bannerTimer = 0;
+  metronome.bannerText = "LEVEL 1 · ANDANTE (64 BPM)";
+  metronome.bannerTimer = 2.0;
   metronome.rings = [];
+
+  state.guideStep = 0;
+  state.guideBeatCount = 0;
+  state.guideStartX = GAME_WIDTH / 2;
 
   for (const plat of platforms) {
     plat.x = plat.baseX;
@@ -349,6 +357,12 @@ function updateMetronome(dt) {
       metronome.tempoName = nextPhase.name;
       metronome.bannerText = `${nextPhase.fullName} · ${nextPhase.bpm + scoreBoost} BPM`;
       metronome.bannerTimer = 1.6;
+    }
+
+    // Track beats during guided Step 3 (understanding the metronome)
+    if (state.guideStep === 2 && player.currentPlatform) {
+      state.guideBeatCount += 1;
+      if (state.guideBeatCount >= 3) state.guideStep = 3;
     }
 
     // Update 4-beat diamond pip indicator
@@ -568,11 +582,20 @@ function update(dt) {
     player.invulnerableTimer -= dt;
   }
 
+  // Advance beginner-friendly guided steps
+  if (state.guideStep === 0 && Math.abs(player.x - state.guideStartX) > 40) {
+    state.guideStep = 1;
+  } else if (state.guideStep === 1 && player.currentPlatform) {
+    state.guideStep = 2;
+    state.guideBeatCount = 0;
+  }
+
   // Star animation & pickup
   if (star) {
     star.pulse += dt * 4;
     if (distance(player, star) < player.radius + star.radius) {
       state.score += 1;
+      if (state.guideStep < 4) state.guideStep = 4;
       if (state.score > state.highScore) {
         state.highScore = state.score;
         localStorage.setItem(HIGH_SCORE_KEY, String(state.highScore));
@@ -1199,6 +1222,54 @@ function drawMetronome() {
   ctx.restore();
 }
 
+function drawGuideHint() {
+  if (state.mode !== "playing" || state.guideStep >= 4) return;
+
+  const messages = [
+    "Step 1/4: Press ← or → to move",
+    "Step 2/4: Press SPACE to jump onto a platform",
+    "Step 3/4: Feel the beat — platforms move with the gold shard",
+    "Step 4/4: Collect the star! Cracked floors crumble in 2s",
+  ];
+
+  const text = messages[state.guideStep];
+  ctx.save();
+  ctx.font = "600 14px system-ui, -apple-system, sans-serif";
+  const textWidth = ctx.measureText(text).width;
+  const boxW = textWidth + 28;
+  const boxH = 30;
+  const bx = (GAME_WIDTH - boxW) / 2;
+  const by = GROUND_Y - boxH - 10;
+
+  ctx.fillStyle = "rgba(12, 10, 22, 0.82)";
+  ctx.strokeStyle = "rgba(255, 209, 102, 0.65)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, boxW, boxH, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#fff4d2";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, GAME_WIDTH / 2, by + boxH / 2 + 0.5);
+  ctx.restore();
+
+  // Gentle bouncing arrow over the first star during step 4
+  if (state.guideStep === 3 && star) {
+    const bob = Math.sin(performance.now() * 0.006) * 5;
+    ctx.save();
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath();
+    ctx.moveTo(star.x, star.y - 22 + bob);
+    ctx.lineTo(star.x - 7, star.y - 34 + bob);
+    ctx.lineTo(star.x + 7, star.y - 34 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function render() {
   drawBackground();
   drawMetronome();
@@ -1207,6 +1278,7 @@ function render() {
   drawStar();
   drawHazards();
   drawPlayer();
+  drawGuideHint();
 }
 
 // ---------------------------------------------------------------------------
