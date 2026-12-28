@@ -430,8 +430,15 @@ function update(dt) {
   // Carry the player along with the moving platform they're standing on
   if (player.onGround && player.currentPlatform) {
     const p = player.currentPlatform;
-    player.x += p.x - p.prevX;
-    player.y += p.y - p.prevY;
+    const footHalfW = 10;
+    const stillOver = !p.broken && (player.x + footHalfW > p.x) && (player.x - footHalfW < p.x + p.w);
+    if (stillOver) {
+      player.x += p.x - p.prevX;
+      player.y += p.y - p.prevY;
+    } else {
+      player.currentPlatform = null;
+      player.onGround = false;
+    }
   }
 
   // Horizontal smooth movement (acceleration + friction)
@@ -475,31 +482,41 @@ function update(dt) {
   player.x += player.vx * dt;
   player.y += player.vy * dt;
 
-  // One-way platform collisions (only when falling)
+  // Swept one-way platform & unstable floor collisions (handles moving platforms accurately)
   let landed = false;
   let landedPlatform = null;
   if (player.vy >= 0) {
     const newBottom = player.y + player.radius;
+    const footHalfW = 10;
+    let bestTop = Infinity;
+
     for (const plat of platforms) {
       if (plat.broken) continue;
-      const withinX = player.x + player.radius * 0.6 > plat.x && player.x - player.radius * 0.6 < plat.x + plat.w;
-      if (withinX && prevBottom <= plat.prevY + 8 && newBottom >= plat.y) {
-        player.y = plat.y - player.radius;
-        if (!wasOnGround && player.vy > 180) {
-          player.scaleX = 1.26;
-          player.scaleY = 0.76;
-          spawnDust(player.x, plat.y, 7);
-        }
-        // Trigger unstable floor crumble timer (2 seconds) on step
-        if (plat.unstable && !plat.triggered) {
-          plat.triggered = true;
-          plat.crumbleTimer = 2.0;
-        }
-        player.vy = 0;
-        landed = true;
+      const withinX = (player.x + footHalfW > plat.x) && (player.x - footHalfW < plat.x + plat.w);
+      // Compare relative to both previous and current platform top to prevent tunneling
+      const wasAbove = prevBottom <= plat.prevY + 6 || prevBottom <= plat.y + 6;
+      const isAtOrBelow = newBottom >= plat.y;
+
+      if (withinX && wasAbove && isAtOrBelow && plat.y < bestTop) {
+        bestTop = plat.y;
         landedPlatform = plat;
-        break;
       }
+    }
+
+    if (landedPlatform) {
+      player.y = landedPlatform.y - player.radius;
+      if (!wasOnGround && player.vy > 180) {
+        player.scaleX = 1.26;
+        player.scaleY = 0.76;
+        spawnDust(player.x, landedPlatform.y, 7);
+      }
+      // Trigger unstable floor crumble timer (2 seconds) on step
+      if (landedPlatform.unstable && !landedPlatform.triggered) {
+        landedPlatform.triggered = true;
+        landedPlatform.crumbleTimer = 2.0;
+      }
+      player.vy = 0;
+      landed = true;
     }
   }
 
