@@ -246,8 +246,8 @@ function update(dt) {
 
   // Horizontal smooth movement (acceleration + friction)
   let moveX = 0;
-  if (keys.has("arrowleft") || keys.has("a")) moveX -= 1;
-  if (keys.has("arrowright") || keys.has("d")) moveX += 1;
+  if (keys.has("arrowleft")) moveX -= 1;
+  if (keys.has("arrowright")) moveX += 1;
 
   if (moveX !== 0) {
     player.vx += moveX * player.accel * dt;
@@ -268,7 +268,7 @@ function update(dt) {
   }
 
   // Jump input
-  const jumpPressed = keys.has(" ") || keys.has("w") || keys.has("arrowup");
+  const jumpPressed = keys.has(" ");
   if (jumpPressed && player.coyoteTimer > 0) {
     player.vy = JUMP_VELOCITY;
     player.onGround = false;
