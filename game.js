@@ -41,10 +41,10 @@ const JUMP_VELOCITY = -540;
 // Symmetry-Shard Metronome (Changing Tempos & Polyrhythms)
 // ---------------------------------------------------------------------------
 const TEMPO_PHASES = [
-  { name: "AND", bpm: 64 },   // calm, steady
-  { name: "MOD", bpm: 84 },   // standard
-  { name: "ALL", bpm: 108 },  // lively, fast
-  { name: "ADA", bpm: 52 },   // slow, dramatic
+  { name: "AND", fullName: "ANDANTE", bpm: 64 },   // calm, steady
+  { name: "MOD", fullName: "MODERATO", bpm: 84 },  // standard
+  { name: "ALL", fullName: "ALLEGRO", bpm: 108 },  // lively, fast
+  { name: "ADA", fullName: "ADAGIO", bpm: 52 },    // slow, dramatic
 ];
 
 const metronome = {
@@ -56,6 +56,8 @@ const metronome = {
   beatPulse: 0,    // 1 on tick, decays to 0
   lastBeat: -1,
   beatsInTempo: 0,
+  bannerText: "",
+  bannerTimer: 0,
   rings: [],       // expanding pulse rings
 };
 
@@ -237,6 +239,8 @@ function resetGame() {
   metronome.beatPulse = 0;
   metronome.lastBeat = -1;
   metronome.beatsInTempo = 0;
+  metronome.bannerText = "";
+  metronome.bannerTimer = 0;
   metronome.rings = [];
 
   for (const plat of platforms) {
@@ -313,9 +317,15 @@ function spawnDust(x, y, count = 7) {
 }
 
 function updateMetronome(dt) {
-  const beatsPerSecond = metronome.bpm / 60;
+  const scoreBoost = Math.min(state.score * 2, 24);
+  const activeBpm = metronome.bpm + scoreBoost;
+  const beatsPerSecond = activeBpm / 60;
   metronome.phase += dt * beatsPerSecond;
   metronome.swing = Math.sin(metronome.phase * Math.PI);
+
+  if (metronome.bannerTimer > 0) {
+    metronome.bannerTimer = Math.max(0, metronome.bannerTimer - dt);
+  }
 
   const currentBeat = Math.floor(metronome.phase);
   if (currentBeat !== metronome.lastBeat) {
@@ -328,8 +338,11 @@ function updateMetronome(dt) {
     if (metronome.beatsInTempo >= 8) {
       metronome.beatsInTempo = 0;
       metronome.tempoIndex = (metronome.tempoIndex + 1) % TEMPO_PHASES.length;
-      metronome.bpm = TEMPO_PHASES[metronome.tempoIndex].bpm;
-      metronome.tempoName = TEMPO_PHASES[metronome.tempoIndex].name;
+      const nextPhase = TEMPO_PHASES[metronome.tempoIndex];
+      metronome.bpm = nextPhase.bpm;
+      metronome.tempoName = nextPhase.name;
+      metronome.bannerText = `${nextPhase.fullName} · ${nextPhase.bpm + scoreBoost} BPM`;
+      metronome.bannerTimer = 1.6;
     }
 
     // Update 4-beat diamond pip indicator
@@ -345,7 +358,7 @@ function updateMetronome(dt) {
     rhythmMarker.style.left = `${pct}%`;
   }
   if (bpmLabel) {
-    bpmLabel.textContent = `${metronome.bpm} BPM · ${metronome.tempoName}`;
+    bpmLabel.textContent = `${activeBpm} BPM · ${metronome.tempoName}`;
   }
 
   metronome.beatPulse = Math.max(0, metronome.beatPulse - dt * 3.5);
@@ -1030,6 +1043,20 @@ function drawMetronome() {
   ctx.lineWidth = 1.8;
   ctx.stroke();
   ctx.restore();
+
+  // On-canvas tempo shift announcement banner
+  if (metronome.bannerTimer > 0 && metronome.bannerText) {
+    const alpha = Math.min(1, metronome.bannerTimer * 1.4);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = "700 18px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fff6d6";
+    ctx.shadowColor = "#ffd166";
+    ctx.shadowBlur = 12;
+    ctx.fillText(metronome.bannerText, GAME_WIDTH / 2, 102);
+    ctx.restore();
+  }
 
   ctx.restore();
 }
