@@ -61,17 +61,17 @@ const metronome = {
   rings: [],       // expanding pulse rings
 };
 
-// Symmetrical stained-glass platforms with distinct rhythms controlled by the metronome
+// Stained-glass platforms: some mirrored, some moving asymmetrically on either side
 const platforms = [
-  // Tier 1: mirror horizontal movers (1:1 fundamental rhythm)
+  // Tier 1: left moves in 1:1 fundamental sway, right moves faster in counter-rhythm (1.5x)
   { baseX: 120, baseY: 368, x: 120, y: 368, prevX: 120, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: 1, freq: 1, offset: 0, pulse: 0 },
-  { baseX: 520, baseY: 368, x: 520, y: 368, prevX: 520, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: -1, freq: 1, offset: 0, pulse: 0 },
-  // Tier 2: center hub with slow gentle drift (1:2 rhythm)
+  { baseX: 520, baseY: 368, x: 520, y: 368, prevX: 520, prevY: 368, w: 160, h: 16, color: "#4895ef", moveType: "mirrorX", amp: 55, dir: -1, freq: 1.5, offset: Math.PI / 3, pulse: 0 },
+  // Tier 2: center hub crossing the symmetry line with slow drift
   { baseX: 310, baseY: 280, x: 310, y: 280, prevX: 310, prevY: 280, w: 180, h: 16, color: "#f4a261", moveType: "mirrorX", amp: 38, dir: 1, freq: 0.5, offset: Math.PI / 2, pulse: 0 },
-  // Tier 3: mirror vertical movers (3:2 polyrhythm!)
-  { baseX: 145, baseY: 192, x: 145, y: 192, prevX: 145, prevY: 192, w: 150, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 34, dir: 1, freq: 1.5, offset: 0, pulse: 0 },
-  { baseX: 505, baseY: 192, x: 505, y: 192, prevX: 505, prevY: 192, w: 150, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 34, dir: -1, freq: 1.5, offset: 0, pulse: 0 },
-  // Tier 4: top crown slow horizontal sweep (1:2 opposite offset)
+  // Tier 3: left rises/falls at 1.5x, right rises/falls at 1x offset (asymmetric vertical sides!)
+  { baseX: 145, baseY: 192, x: 145, y: 192, prevX: 145, prevY: 192, w: 150, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 36, dir: 1, freq: 1.5, offset: 0, pulse: 0 },
+  { baseX: 505, baseY: 192, x: 505, y: 192, prevX: 505, prevY: 192, w: 150, h: 16, color: "#00b4d8", moveType: "mirrorY", amp: 40, dir: -1, freq: 1, offset: Math.PI / 4, pulse: 0 },
+  // Tier 4: top crown slow horizontal sweep across the axis
   { baseX: 325, baseY: 112, x: 325, y: 112, prevX: 325, prevY: 112, w: 150, h: 16, color: "#e63946", moveType: "mirrorX", amp: 52, dir: -1, freq: 0.5, offset: 0, pulse: 0 },
 ];
 
@@ -991,6 +991,39 @@ function drawMetronome() {
     ctx.arc(cx, cy, ring.radius, 0, Math.PI * 2);
     ctx.stroke();
   }
+
+  // Visual symmetry lines across the rose window
+  const lineAlpha = 0.22 + metronome.beatPulse * 0.18;
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 232, 163, ${lineAlpha})`;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([8, 8]);
+
+  // Primary vertical symmetry axis
+  ctx.beginPath();
+  ctx.moveTo(cx, 0);
+  ctx.lineTo(cx, GROUND_Y);
+  ctx.stroke();
+
+  // Primary horizontal symmetry axis
+  ctx.beginPath();
+  ctx.moveTo(0, cy);
+  ctx.lineTo(GAME_WIDTH, cy);
+  ctx.stroke();
+
+  // Subtle diagonal symmetry axes
+  ctx.strokeStyle = `rgba(255, 232, 163, ${lineAlpha * 0.55})`;
+  ctx.setLineDash([4, 10]);
+  const diag = Math.min(GAME_WIDTH, GAME_HEIGHT) * 0.47;
+  ctx.beginPath();
+  ctx.moveTo(cx - diag, cy - diag);
+  ctx.lineTo(cx + diag, cy + diag);
+  ctx.moveTo(cx + diag, cy - diag);
+  ctx.lineTo(cx - diag, cy + diag);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+  ctx.restore();
 
   // Pendulum anchor at top center
   const pivotX = GAME_WIDTH / 2;
