@@ -98,6 +98,14 @@ const player = {
   trail: [],
 };
 
+// Finish point perched on the top crown platform (Tier 4)
+const finishPoint = {
+  x: GAME_WIDTH / 2,
+  y: 74,
+  radius: 22,
+  pulse: 0,
+};
+
 let dustParticles = [];
 let star = null;
 let hazards = [];
@@ -294,6 +302,21 @@ function resumeGame() {
   state.lastTime = performance.now();
   startBtn.onclick = startGame;
   hideOverlay();
+}
+
+function victory() {
+  state.mode = "gameover";
+  if (state.score > state.highScore) {
+    state.highScore = state.score;
+    localStorage.setItem(HIGH_SCORE_KEY, String(state.highScore));
+  }
+  updateHUD();
+  startBtn.onclick = startGame;
+  showOverlay(
+    "You Won!",
+    `You reached the Sanctuary Arch! Score: ${state.score} | Best: ${state.highScore}`,
+    "Play Again"
+  );
 }
 
 function gameOver() {
@@ -588,6 +611,18 @@ function update(dt) {
   } else if (state.guideStep === 1 && player.currentPlatform) {
     state.guideStep = 2;
     state.guideBeatCount = 0;
+  }
+
+  // Update finish point position to ride on top of the Tier 4 crown platform
+  const crown = platforms[platforms.length - 1];
+  finishPoint.x = crown.x + crown.w / 2;
+  finishPoint.y = crown.y - 34;
+  finishPoint.pulse += dt * 3;
+
+  // Check victory collision with finish point
+  if (distance(player, finishPoint) < player.radius + finishPoint.radius) {
+    victory();
+    return;
   }
 
   // Star animation & pickup
@@ -1270,10 +1305,52 @@ function drawGuideHint() {
   }
 }
 
+function drawFinishPoint() {
+  const pulse = Math.sin(finishPoint.pulse) * 3;
+  ctx.save();
+  ctx.translate(finishPoint.x, finishPoint.y);
+
+  // Outer radiant halo
+  const halo = ctx.createRadialGradient(0, 0, 6, 0, 0, finishPoint.radius + 14 + pulse);
+  halo.addColorStop(0, "rgba(255, 243, 180, 0.85)");
+  halo.addColorStop(0.5, "rgba(255, 209, 102, 0.35)");
+  halo.addColorStop(1, "rgba(255, 209, 102, 0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, finishPoint.radius + 14 + pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Golden gothic arch frame
+  ctx.strokeStyle = "#ffd166";
+  ctx.lineWidth = 3;
+  ctx.fillStyle = "rgba(20, 14, 34, 0.72)";
+  ctx.beginPath();
+  ctx.arc(0, -4, 15, Math.PI, 0, false);
+  ctx.lineTo(15, 20);
+  ctx.lineTo(-15, 20);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Rotating inner diamond crest
+  ctx.rotate(finishPoint.pulse * 0.4);
+  ctx.fillStyle = "#fff6cc";
+  ctx.beginPath();
+  ctx.moveTo(0, -9);
+  ctx.lineTo(7, 0);
+  ctx.lineTo(0, 9);
+  ctx.lineTo(-7, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function render() {
   drawBackground();
   drawMetronome();
   drawPlatforms();
+  drawFinishPoint();
   drawGroundAndDust();
   drawStar();
   drawHazards();
