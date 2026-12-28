@@ -200,7 +200,7 @@ window.addEventListener("keyup", (event) => {
   keys.delete(event.key.toLowerCase());
 });
 
-startBtn.addEventListener("click", () => startGame(1));
+startBtn.onclick = () => startGame(1);
 if (pauseBtn) pauseBtn.addEventListener("click", togglePause);
 if (restartBtn) restartBtn.addEventListener("click", () => startGame(state.level));
 
@@ -328,6 +328,7 @@ function resetGame(level = 1) {
   player.invulnerableTimer = 0;
   player.trail = [];
   player.currentPlatform = null;
+  player.lastScoredPlatform = null;
 
   const tempos = getActiveTempos();
   metronome.tempoIndex = 0;
