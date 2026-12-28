@@ -146,8 +146,25 @@ const finishPoint = {
 };
 
 let dustParticles = [];
+let scorePopups = [];
 let star = null;
 let hazards = [];
+
+function addScore(points, x, y, label = "") {
+  state.score += points;
+  if (state.score > state.highScore) {
+    state.highScore = state.score;
+    localStorage.setItem(HIGH_SCORE_KEY, String(state.highScore));
+  }
+  updateHUD();
+  scorePopups.push({
+    x,
+    y,
+    text: label ? `${label} +${points}` : `+${points}`,
+    life: 1,
+    vy: -48,
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Input Handling
@@ -320,6 +337,7 @@ function resetGame(level = 1) {
   }
 
   dustParticles = [];
+  scorePopups = [];
   hazards = [];
   spawnStar();
   updateHUD();
@@ -352,11 +370,9 @@ function resumeGame() {
 }
 
 function victory() {
+  const levelBonus = state.level === 2 ? 100 : 50;
+  addScore(levelBonus, player.x, player.y - 24, `LVL ${state.level} CLEAR`);
   state.mode = "gameover";
-  if (state.score > state.highScore) {
-    state.highScore = state.score;
-    localStorage.setItem(HIGH_SCORE_KEY, String(state.highScore));
-  }
   updateHUD();
 
   if (state.level === 1) {
@@ -612,6 +628,11 @@ function update(dt) {
         player.scaleX = 1.26;
         player.scaleY = 0.76;
         spawnDust(player.x, landedPlatform.y, 7);
+        // Award points for a successful platform jump
+        if (player.lastScoredPlatform !== landedPlatform) {
+          addScore(5, player.x, landedPlatform.y - 28, "JUMP");
+          player.lastScoredPlatform = landedPlatform;
+        }
       }
       // Trigger unstable floor crumble timer (tighter 1.5s in Level 2, 2.0s in Level 1)
       if (landedPlatform.unstable && !landedPlatform.triggered) {
@@ -667,6 +688,14 @@ function update(dt) {
     if (p.life <= 0) dustParticles.splice(i, 1);
   }
 
+  // Update floating score popups
+  for (let i = scorePopups.length - 1; i >= 0; i--) {
+    const sp = scorePopups[i];
+    sp.y += sp.vy * dt;
+    sp.life -= dt * 1.1;
+    if (sp.life <= 0) scorePopups.splice(i, 1);
+  }
+
   if (player.invulnerableTimer > 0) {
     player.invulnerableTimer -= dt;
   }
@@ -687,8 +716,7 @@ function update(dt) {
     target.y = plat.y - 26;
     if (distance(player, target) < player.radius + target.radius) {
       target.collected = true;
-      state.score += 3;
-      updateHUD();
+      addScore(25, target.x, target.y - 16, "SHARD");
       spawnDust(target.x, target.y, 12);
     }
   }
@@ -711,13 +739,11 @@ function update(dt) {
   if (star) {
     star.pulse += dt * 4;
     if (distance(player, star) < player.radius + star.radius) {
-      state.score += 1;
-      if (state.guideStep < 4) state.guideStep = 4;
-      if (state.score > state.highScore) {
-        state.highScore = state.score;
-        localStorage.setItem(HIGH_SCORE_KEY, String(state.highScore));
+      addScore(10, star.x, star.y - 12, "STAR");
+      if (state.guideStep < 4) {
+        state.guideStep = 4;
+        addScore(15, player.x, player.y - 34, "GUIDE");
       }
-      updateHUD();
       spawnStar();
     }
   }
@@ -1468,6 +1494,20 @@ function drawFinishPoint() {
   ctx.restore();
 }
 
+function drawScorePopups() {
+  ctx.save();
+  ctx.font = "700 13px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  for (const sp of scorePopups) {
+    ctx.globalAlpha = Math.max(0, sp.life);
+    ctx.fillStyle = "#ffe082";
+    ctx.shadowColor = "#000000";
+    ctx.shadowBlur = 4;
+    ctx.fillText(sp.text, sp.x, sp.y);
+  }
+  ctx.restore();
+}
+
 function render() {
   drawBackground();
   drawMetronome();
@@ -1478,6 +1518,7 @@ function render() {
   drawStar();
   drawHazards();
   drawPlayer();
+  drawScorePopups();
   drawGuideHint();
 }
 
