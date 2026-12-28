@@ -38,29 +38,39 @@ const GRAVITY = 1280;
 const JUMP_VELOCITY = -540;
 
 // ---------------------------------------------------------------------------
-// Symmetry-Shard Metronome
+// Symmetry-Shard Metronome (Changing Tempos & Polyrhythms)
 // ---------------------------------------------------------------------------
+const TEMPO_PHASES = [
+  { name: "AND", bpm: 64 },   // calm, steady
+  { name: "MOD", bpm: 84 },   // standard
+  { name: "ALL", bpm: 108 },  // lively, fast
+  { name: "ADA", bpm: 52 },   // slow, dramatic
+];
+
 const metronome = {
-  bpm: 72,
+  bpm: TEMPO_PHASES[1].bpm,
+  tempoName: TEMPO_PHASES[1].name,
+  tempoIndex: 1,
   phase: 0,        // continuous beat progress
-  swing: 0,        // -1..1 pendulum angle factor
+  swing: 0,        // -1..1 primary pendulum angle factor
   beatPulse: 0,    // 1 on tick, decays to 0
   lastBeat: -1,
+  beatsInTempo: 0,
   rings: [],       // expanding pulse rings
 };
 
-// Symmetrical stained-glass platforms inside the rose window (one-way)
+// Symmetrical stained-glass platforms with distinct rhythms controlled by the metronome
 const platforms = [
-  // Tier 1: mirror horizontal movers controlled by the metronome
-  { baseX: 120, baseY: 368, x: 120, y: 368, prevX: 120, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: 1 },
-  { baseX: 520, baseY: 368, x: 520, y: 368, prevX: 520, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: -1 },
-  // Tier 2: anchored center hub
-  { baseX: 310, baseY: 280, x: 310, y: 280, prevX: 310, prevY: 280, w: 180, h: 16, color: "#f4a261", moveType: "static", amp: 0, dir: 0 },
-  // Tier 3: mirror vertical movers controlled by the metronome
-  { baseX: 145, baseY: 192, x: 145, y: 192, prevX: 145, prevY: 192, w: 150, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 32, dir: 1 },
-  { baseX: 505, baseY: 192, x: 505, y: 192, prevX: 505, prevY: 192, w: 150, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 32, dir: -1 },
-  // Tier 4: top crown sanctuary
-  { baseX: 325, baseY: 112, x: 325, y: 112, prevX: 325, prevY: 112, w: 150, h: 16, color: "#e63946", moveType: "static", amp: 0, dir: 0 },
+  // Tier 1: mirror horizontal movers (1:1 fundamental rhythm)
+  { baseX: 120, baseY: 368, x: 120, y: 368, prevX: 120, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: 1, freq: 1, offset: 0, pulse: 0 },
+  { baseX: 520, baseY: 368, x: 520, y: 368, prevX: 520, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: -1, freq: 1, offset: 0, pulse: 0 },
+  // Tier 2: center hub with slow gentle drift (1:2 rhythm)
+  { baseX: 310, baseY: 280, x: 310, y: 280, prevX: 310, prevY: 280, w: 180, h: 16, color: "#f4a261", moveType: "mirrorX", amp: 38, dir: 1, freq: 0.5, offset: Math.PI / 2, pulse: 0 },
+  // Tier 3: mirror vertical movers (3:2 polyrhythm!)
+  { baseX: 145, baseY: 192, x: 145, y: 192, prevX: 145, prevY: 192, w: 150, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 34, dir: 1, freq: 1.5, offset: 0, pulse: 0 },
+  { baseX: 505, baseY: 192, x: 505, y: 192, prevX: 505, prevY: 192, w: 150, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 34, dir: -1, freq: 1.5, offset: 0, pulse: 0 },
+  // Tier 4: top crown slow horizontal sweep (1:2 opposite offset)
+  { baseX: 325, baseY: 112, x: 325, y: 112, prevX: 325, prevY: 112, w: 150, h: 16, color: "#e63946", moveType: "mirrorX", amp: 52, dir: -1, freq: 0.5, offset: 0, pulse: 0 },
 ];
 
 const player = {
@@ -219,10 +229,14 @@ function resetGame() {
   player.trail = [];
   player.currentPlatform = null;
 
+  metronome.tempoIndex = 1;
+  metronome.bpm = TEMPO_PHASES[1].bpm;
+  metronome.tempoName = TEMPO_PHASES[1].name;
   metronome.phase = 0;
   metronome.swing = 0;
   metronome.beatPulse = 0;
   metronome.lastBeat = -1;
+  metronome.beatsInTempo = 0;
   metronome.rings = [];
 
   for (const plat of platforms) {
@@ -230,6 +244,7 @@ function resetGame() {
     plat.y = plat.baseY;
     plat.prevX = plat.baseX;
     plat.prevY = plat.baseY;
+    plat.pulse = 0;
   }
 
   dustParticles = [];
@@ -306,7 +321,16 @@ function updateMetronome(dt) {
   if (currentBeat !== metronome.lastBeat) {
     metronome.lastBeat = currentBeat;
     metronome.beatPulse = 1;
+    metronome.beatsInTempo += 1;
     metronome.rings.push({ radius: 18, alpha: 0.65 });
+
+    // Cycle tempo every 8 beats for changing rhythms
+    if (metronome.beatsInTempo >= 8) {
+      metronome.beatsInTempo = 0;
+      metronome.tempoIndex = (metronome.tempoIndex + 1) % TEMPO_PHASES.length;
+      metronome.bpm = TEMPO_PHASES[metronome.tempoIndex].bpm;
+      metronome.tempoName = TEMPO_PHASES[metronome.tempoIndex].name;
+    }
 
     // Update 4-beat diamond pip indicator
     const beatIndex = ((currentBeat % 4) + 4) % 4;
@@ -321,7 +345,7 @@ function updateMetronome(dt) {
     rhythmMarker.style.left = `${pct}%`;
   }
   if (bpmLabel) {
-    bpmLabel.textContent = `${metronome.bpm} BPM`;
+    bpmLabel.textContent = `${metronome.bpm} BPM · ${metronome.tempoName}`;
   }
 
   metronome.beatPulse = Math.max(0, metronome.beatPulse - dt * 3.5);
@@ -334,15 +358,19 @@ function updateMetronome(dt) {
     if (ring.alpha <= 0) metronome.rings.splice(i, 1);
   }
 
-  // Move synchronized platforms
+  // Move synchronized platforms with their own distinct rhythms
   for (const plat of platforms) {
     plat.prevX = plat.x;
     plat.prevY = plat.y;
 
+    const wave = Math.sin(metronome.phase * Math.PI * (plat.freq || 1) + (plat.offset || 0));
+    // Glow softly when reaching a turn-around peak
+    plat.pulse = Math.max(0, Math.abs(wave) - 0.85) / 0.15;
+
     if (plat.moveType === "mirrorX") {
-      plat.x = plat.baseX + metronome.swing * plat.amp * plat.dir;
+      plat.x = plat.baseX + wave * plat.amp * plat.dir;
     } else if (plat.moveType === "mirrorY") {
-      plat.y = plat.baseY + metronome.swing * plat.amp * plat.dir;
+      plat.y = plat.baseY + wave * plat.amp * plat.dir;
     }
   }
 }
@@ -909,10 +937,10 @@ function drawPlatforms() {
     ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
     ctx.fill();
 
-    // Glowing stained-glass top bevel
+    // Glowing stained-glass top bevel (brightens at rhythm peak)
     ctx.fillStyle = plat.color;
     ctx.shadowColor = plat.color;
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = 10 + (plat.pulse || 0) * 14;
     ctx.beginPath();
     ctx.roundRect(plat.x + 3, plat.y + 1, plat.w - 6, 5, 3);
     ctx.fill();
