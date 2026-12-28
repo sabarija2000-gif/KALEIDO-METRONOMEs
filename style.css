@@ -177,9 +177,19 @@ canvas {
 }
 
 .overlay-content h1 {
-  font-size: 2rem;
+  font-size: 2.1rem;
   margin-bottom: 10px;
   color: #ffffff;
+}
+
+.overlay.victory .overlay-content h1 {
+  color: #ffd166;
+  text-shadow: 0 0 18px rgba(255, 209, 102, 0.55);
+}
+
+.overlay.failure .overlay-content h1 {
+  color: #ff6b81;
+  text-shadow: 0 0 18px rgba(255, 107, 129, 0.5);
 }
 
 .overlay-content p {

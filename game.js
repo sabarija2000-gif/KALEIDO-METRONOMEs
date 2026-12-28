@@ -188,6 +188,11 @@ window.addEventListener("keydown", (event) => {
     return;
   }
 
+  if (state.mode === "gameover" && (key === "r" || key === "enter")) {
+    startBtn.click();
+    return;
+  }
+
   keys.add(key);
 });
 
@@ -217,14 +222,16 @@ function updateHUD() {
   if (pauseBtn) pauseBtn.textContent = state.mode === "paused" ? "Resume" : "Pause";
 }
 
-function showOverlay(title, message, buttonText) {
+function showOverlay(title, message, buttonText, variant = "") {
   overlayTitle.textContent = title;
   overlayMessage.textContent = message;
   startBtn.textContent = buttonText;
-  overlay.classList.remove("hidden");
+  overlay.classList.remove("hidden", "victory", "failure");
+  if (variant) overlay.classList.add(variant);
 }
 
 function hideOverlay() {
+  overlay.classList.remove("victory", "failure");
   overlay.classList.add("hidden");
 }
 
@@ -398,15 +405,17 @@ function victory() {
     startBtn.onclick = () => startGame(2);
     showOverlay(
       "Level 1 Complete!",
-      `Next: Level 2 — Split Lanes, Dual Targets & Faster Tempos. Score: ${state.score}`,
-      "Next Level"
+      `Time: ${formatTime(state.elapsedTime)}  |  Score: ${state.score}  |  Best: ${state.highScore}`,
+      "Next Level",
+      "victory"
     );
   } else {
     startBtn.onclick = () => startGame(1);
     showOverlay(
       "You Conquered the Rose Window!",
-      `Final Score: ${state.score} | Best: ${state.highScore}`,
-      "Play Again"
+      `Time: ${formatTime(state.elapsedTime)}  |  Score: ${state.score}  |  Best: ${state.highScore}`,
+      "Play Again",
+      "victory"
     );
   }
 }
@@ -418,11 +427,12 @@ function gameOver() {
     localStorage.setItem(HIGH_SCORE_KEY, String(state.highScore));
   }
   updateHUD();
-  startBtn.onclick = startGame;
+  startBtn.onclick = () => startGame(state.level);
   showOverlay(
-    "Game Over",
-    `Final Score: ${state.score} | Best: ${state.highScore}`,
-    "Play Again"
+    "Level Failed",
+    `Level ${state.level}  |  Time: ${formatTime(state.elapsedTime)}  |  Score: ${state.score}  |  Best: ${state.highScore}`,
+    "Restart Instantly",
+    "failure"
   );
 }
 
