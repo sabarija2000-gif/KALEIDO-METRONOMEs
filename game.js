@@ -26,6 +26,7 @@ const HIGH_SCORE_KEY = "star_collector_high_score";
 
 const state = {
   mode: "menu", // "menu" | "playing" | "paused" | "gameover"
+  level: 1,
   score: 0,
   highScore: Number(localStorage.getItem(HIGH_SCORE_KEY)) || 0,
   lives: 3,
@@ -64,8 +65,45 @@ const metronome = {
   rings: [],       // expanding pulse rings
 };
 
-// Stained-glass platforms: some mirrored, some moving asymmetrically, some unstable (crumble 2s after stepping)
-const platforms = [
+const LEVEL2_TEMPO_PHASES = [
+  { name: "VIV", fullName: "VIVACE", bpm: 96 },     // brisk
+  { name: "PRS", fullName: "PRESTO", bpm: 118 },    // fast
+  { name: "FRZ", fullName: "FURIOUS", bpm: 132 },   // intense
+  { name: "SNC", fullName: "SYNCOPATED", bpm: 84 }, // tricky offset
+];
+
+function getActiveTempos() {
+  return state.level === 2 ? LEVEL2_TEMPO_PHASES : TEMPO_PHASES;
+}
+
+// Level 2: split left/right lanes, faster asymmetric rhythms, more unstable floors
+const LEVEL2_PLATFORMS = [
+  // Split lane bottom entry (both unstable!)
+  { baseX: 70, baseY: 374, x: 70, y: 374, prevX: 70, prevY: 374, w: 135, h: 16, color: "#f77f00", moveType: "mirrorX", amp: 45, dir: 1, freq: 1.5, offset: 0, pulse: 0, unstable: true, crumbleTimer: 0, triggered: false, broken: false, respawnTimer: 0 },
+  { baseX: 595, baseY: 374, x: 595, y: 374, prevX: 595, prevY: 374, w: 135, h: 16, color: "#f77f00", moveType: "mirrorX", amp: 45, dir: -1, freq: 1.25, offset: Math.PI / 2, pulse: 0, unstable: true, crumbleTimer: 0, triggered: false, broken: false, respawnTimer: 0 },
+  // Split lane mid risers (vertical polyrhythm)
+  { baseX: 115, baseY: 286, x: 115, y: 286, prevX: 115, prevY: 286, w: 120, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 32, dir: 1, freq: 1.5, offset: 0, pulse: 0, unstable: false },
+  { baseX: 565, baseY: 286, x: 565, y: 286, prevX: 565, prevY: 286, w: 120, h: 16, color: "#00b4d8", moveType: "mirrorY", amp: 36, dir: -1, freq: 1.75, offset: Math.PI / 3, pulse: 0, unstable: false },
+  // Split lane upper target ledges (unstable!)
+  { baseX: 85, baseY: 196, x: 85, y: 196, prevX: 85, prevY: 196, w: 125, h: 16, color: "#ef476f", moveType: "mirrorX", amp: 35, dir: 1, freq: 1, offset: 0, pulse: 0, unstable: true, crumbleTimer: 0, triggered: false, broken: false, respawnTimer: 0 },
+  { baseX: 590, baseY: 196, x: 590, y: 196, prevX: 590, prevY: 196, w: 125, h: 16, color: "#ef476f", moveType: "mirrorX", amp: 35, dir: -1, freq: 1.5, offset: Math.PI / 4, pulse: 0, unstable: true, crumbleTimer: 0, triggered: false, broken: false, respawnTimer: 0 },
+  // Center bridge & crown
+  { baseX: 330, baseY: 294, x: 330, y: 294, prevX: 330, prevY: 294, w: 140, h: 16, color: "#8338ec", moveType: "mirrorY", amp: 24, dir: 1, freq: 1, offset: 0, pulse: 0, unstable: true, crumbleTimer: 0, triggered: false, broken: false, respawnTimer: 0 },
+  { baseX: 325, baseY: 112, x: 325, y: 112, prevX: 325, prevY: 112, w: 150, h: 16, color: "#e63946", moveType: "mirrorX", amp: 60, dir: -1, freq: 0.75, offset: 0, pulse: 0, unstable: false },
+];
+
+// Dual targets for Level 2 (both must be collected to unlock the Sanctuary Arch)
+let dualTargets = [];
+
+function createLevel2Targets() {
+  dualTargets = [
+    { platIndex: 4, x: 0, y: 0, radius: 13, collected: false, color: "#5ce1e6" },
+    { platIndex: 5, x: 0, y: 0, radius: 13, collected: false, color: "#ff758f" },
+  ];
+}
+
+// Active platform array (Level 1 by default)
+let platforms = [
   // Tier 1: left moves in 1:1 fundamental sway, right moves faster in counter-rhythm (1.5x) & is unstable
   { baseX: 120, baseY: 368, x: 120, y: 368, prevX: 120, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: 1, freq: 1, offset: 0, pulse: 0, unstable: false },
   { baseX: 520, baseY: 368, x: 520, y: 368, prevX: 520, prevY: 368, w: 160, h: 16, color: "#f77f00", moveType: "mirrorX", amp: 55, dir: -1, freq: 1.5, offset: Math.PI / 3, pulse: 0, unstable: true, crumbleTimer: 0, triggered: false, broken: false, respawnTimer: 0 },
@@ -77,6 +115,7 @@ const platforms = [
   // Tier 4: top crown slow horizontal sweep across the axis
   { baseX: 325, baseY: 112, x: 325, y: 112, prevX: 325, prevY: 112, w: 150, h: 16, color: "#e63946", moveType: "mirrorX", amp: 52, dir: -1, freq: 0.5, offset: 0, pulse: 0, unstable: false },
 ];
+const LEVEL1_PLATFORMS = platforms.map((p) => ({ ...p }));
 
 const player = {
   x: GAME_WIDTH / 2,
@@ -223,10 +262,15 @@ function spawnHazard() {
 // ---------------------------------------------------------------------------
 // Game Lifecycle
 // ---------------------------------------------------------------------------
-function resetGame() {
-  state.score = 0;
+function resetGame(level = 1) {
+  state.level = level;
+  if (level === 1) state.score = 0;
   state.lives = 3;
   state.hazardSpawnTimer = 0;
+
+  platforms = (level === 2 ? LEVEL2_PLATFORMS : LEVEL1_PLATFORMS).map((p) => ({ ...p }));
+  if (level === 2) createLevel2Targets();
+  else dualTargets = [];
 
   player.x = GAME_WIDTH / 2;
   player.y = GROUND_Y - player.radius;
@@ -242,20 +286,22 @@ function resetGame() {
   player.trail = [];
   player.currentPlatform = null;
 
-  // Start beginner-friendly at calm ANDANTE (64 BPM) tempo
+  const tempos = getActiveTempos();
   metronome.tempoIndex = 0;
-  metronome.bpm = TEMPO_PHASES[0].bpm;
-  metronome.tempoName = TEMPO_PHASES[0].name;
+  metronome.bpm = tempos[0].bpm;
+  metronome.tempoName = tempos[0].name;
   metronome.phase = 0;
   metronome.swing = 0;
   metronome.beatPulse = 0;
   metronome.lastBeat = -1;
   metronome.beatsInTempo = 0;
-  metronome.bannerText = "LEVEL 1 · ANDANTE (64 BPM)";
-  metronome.bannerTimer = 2.0;
+  metronome.bannerText = level === 2
+    ? `LEVEL 2 · SPLIT LANES (${tempos[0].bpm} BPM)`
+    : `LEVEL 1 · ${tempos[0].fullName} (${tempos[0].bpm} BPM)`;
+  metronome.bannerTimer = 2.2;
   metronome.rings = [];
 
-  state.guideStep = 0;
+  state.guideStep = level === 1 ? 0 : 4;
   state.guideBeatCount = 0;
   state.guideStartX = GAME_WIDTH / 2;
 
@@ -279,10 +325,11 @@ function resetGame() {
   updateHUD();
 }
 
-function startGame() {
-  resetGame();
+function startGame(level = 1) {
+  resetGame(level);
   state.mode = "playing";
   state.lastTime = performance.now();
+  startBtn.onclick = () => startGame(1);
   hideOverlay();
 }
 
@@ -311,12 +358,22 @@ function victory() {
     localStorage.setItem(HIGH_SCORE_KEY, String(state.highScore));
   }
   updateHUD();
-  startBtn.onclick = startGame;
-  showOverlay(
-    "You Won!",
-    `You reached the Sanctuary Arch! Score: ${state.score} | Best: ${state.highScore}`,
-    "Play Again"
-  );
+
+  if (state.level === 1) {
+    startBtn.onclick = () => startGame(2);
+    showOverlay(
+      "Level 1 Complete!",
+      `Next: Level 2 — Split Lanes, Dual Targets & Faster Tempos. Score: ${state.score}`,
+      "Next Level"
+    );
+  } else {
+    startBtn.onclick = () => startGame(1);
+    showOverlay(
+      "You Conquered the Rose Window!",
+      `Final Score: ${state.score} | Best: ${state.highScore}`,
+      "Play Again"
+    );
+  }
 }
 
 function gameOver() {
@@ -373,9 +430,10 @@ function updateMetronome(dt) {
 
     // Cycle tempo every 8 beats for changing rhythms
     if (metronome.beatsInTempo >= 8) {
+      const tempos = getActiveTempos();
       metronome.beatsInTempo = 0;
-      metronome.tempoIndex = (metronome.tempoIndex + 1) % TEMPO_PHASES.length;
-      const nextPhase = TEMPO_PHASES[metronome.tempoIndex];
+      metronome.tempoIndex = (metronome.tempoIndex + 1) % tempos.length;
+      const nextPhase = tempos[metronome.tempoIndex];
       metronome.bpm = nextPhase.bpm;
       metronome.tempoName = nextPhase.name;
       metronome.bannerText = `${nextPhase.fullName} · ${nextPhase.bpm + scoreBoost} BPM`;
@@ -613,14 +671,30 @@ function update(dt) {
     state.guideBeatCount = 0;
   }
 
-  // Update finish point position to ride on top of the Tier 4 crown platform
+  // Update Level 2 dual targets (both required to unlock the Sanctuary Arch)
+  for (const target of dualTargets) {
+    if (target.collected) continue;
+    const plat = platforms[target.platIndex];
+    target.x = plat.x + plat.w / 2;
+    target.y = plat.y - 26;
+    if (distance(player, target) < player.radius + target.radius) {
+      target.collected = true;
+      state.score += 3;
+      updateHUD();
+      spawnDust(target.x, target.y, 12);
+    }
+  }
+
+  const allTargetsCollected = dualTargets.every((t) => t.collected);
+
+  // Update finish point position to ride on top of the crown platform
   const crown = platforms[platforms.length - 1];
   finishPoint.x = crown.x + crown.w / 2;
   finishPoint.y = crown.y - 34;
   finishPoint.pulse += dt * 3;
 
-  // Check victory collision with finish point
-  if (distance(player, finishPoint) < player.radius + finishPoint.radius) {
+  // Check victory collision with finish point (only when unlocked!)
+  if (allTargetsCollected && distance(player, finishPoint) < player.radius + finishPoint.radius) {
     victory();
     return;
   }
@@ -1305,15 +1379,43 @@ function drawGuideHint() {
   }
 }
 
+function drawDualTargets() {
+  const t = performance.now() * 0.004;
+  for (const target of dualTargets) {
+    if (target.collected) continue;
+    const bob = Math.sin(t + target.platIndex) * 3.5;
+
+    ctx.save();
+    ctx.translate(target.x, target.y + bob);
+    ctx.shadowColor = target.color;
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = target.color;
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.lineTo(9, 0);
+    ctx.lineTo(0, 13);
+    ctx.lineTo(-9, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "#fff8dc";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawFinishPoint() {
+  const locked = dualTargets.some((t) => !t.collected);
   const pulse = Math.sin(finishPoint.pulse) * 3;
   ctx.save();
   ctx.translate(finishPoint.x, finishPoint.y);
+  if (locked) ctx.globalAlpha = 0.42;
 
   // Outer radiant halo
   const halo = ctx.createRadialGradient(0, 0, 6, 0, 0, finishPoint.radius + 14 + pulse);
-  halo.addColorStop(0, "rgba(255, 243, 180, 0.85)");
-  halo.addColorStop(0.5, "rgba(255, 209, 102, 0.35)");
+  halo.addColorStop(0, locked ? "rgba(180, 180, 210, 0.35)" : "rgba(255, 243, 180, 0.85)");
+  halo.addColorStop(0.5, locked ? "rgba(120, 120, 150, 0.15)" : "rgba(255, 209, 102, 0.35)");
   halo.addColorStop(1, "rgba(255, 209, 102, 0)");
   ctx.fillStyle = halo;
   ctx.beginPath();
@@ -1321,7 +1423,7 @@ function drawFinishPoint() {
   ctx.fill();
 
   // Golden gothic arch frame
-  ctx.strokeStyle = "#ffd166";
+  ctx.strokeStyle = locked ? "#8d99ae" : "#ffd166";
   ctx.lineWidth = 3;
   ctx.fillStyle = "rgba(20, 14, 34, 0.72)";
   ctx.beginPath();
@@ -1334,7 +1436,7 @@ function drawFinishPoint() {
 
   // Rotating inner diamond crest
   ctx.rotate(finishPoint.pulse * 0.4);
-  ctx.fillStyle = "#fff6cc";
+  ctx.fillStyle = locked ? "#adb5bd" : "#fff6cc";
   ctx.beginPath();
   ctx.moveTo(0, -9);
   ctx.lineTo(7, 0);
@@ -1350,6 +1452,7 @@ function render() {
   drawBackground();
   drawMetronome();
   drawPlatforms();
+  drawDualTargets();
   drawFinishPoint();
   drawGroundAndDust();
   drawStar();
