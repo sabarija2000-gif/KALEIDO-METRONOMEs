@@ -438,6 +438,14 @@ function updateMetronome(dt) {
       metronome.tempoName = nextPhase.name;
       metronome.bannerText = `${nextPhase.fullName} · ${nextPhase.bpm + scoreBoost} BPM`;
       metronome.bannerTimer = 1.6;
+
+      // In Level 2, shift platform directions & phase offsets on every tempo change!
+      if (state.level === 2) {
+        for (const plat of platforms) {
+          plat.dir = -plat.dir;
+          plat.offset = (plat.offset || 0) + Math.PI / 4;
+        }
+      }
     }
 
     // Track beats during guided Step 3 (understanding the metronome)
@@ -605,10 +613,10 @@ function update(dt) {
         player.scaleY = 0.76;
         spawnDust(player.x, landedPlatform.y, 7);
       }
-      // Trigger unstable floor crumble timer (2 seconds) on step
+      // Trigger unstable floor crumble timer (tighter 1.5s in Level 2, 2.0s in Level 1)
       if (landedPlatform.unstable && !landedPlatform.triggered) {
         landedPlatform.triggered = true;
-        landedPlatform.crumbleTimer = 2.0;
+        landedPlatform.crumbleTimer = state.level === 2 ? 1.5 : 2.0;
       }
       player.vy = 0;
       landed = true;
@@ -714,9 +722,11 @@ function update(dt) {
     }
   }
 
-  // Spawn hazards over time
+  // Spawn hazards over time (tighter pacing in Level 2)
   state.hazardSpawnTimer += dt;
-  const spawnInterval = Math.max(0.55, 1.4 - state.score * 0.03);
+  const minInterval = state.level === 2 ? 0.42 : 0.55;
+  const baseInterval = state.level === 2 ? 1.1 : 1.4;
+  const spawnInterval = Math.max(minInterval, baseInterval - state.score * 0.03);
   if (state.hazardSpawnTimer >= spawnInterval) {
     state.hazardSpawnTimer = 0;
     spawnHazard();
@@ -1229,10 +1239,20 @@ function drawMetronome() {
     ctx.stroke();
   }
 
-  // Visual symmetry lines across the rose window
+  // Visual symmetry lines across the rose window (misaligned & tilting in Level 2)
   const lineAlpha = 0.22 + metronome.beatPulse * 0.18;
   ctx.save();
-  ctx.strokeStyle = `rgba(255, 232, 163, ${lineAlpha})`;
+  if (state.level === 2) {
+    const driftX = Math.sin(metronome.phase * 0.5) * 26;
+    const driftY = Math.cos(metronome.phase * 0.4) * 14;
+    const tilt = Math.sin(metronome.phase * 0.35) * 0.085;
+    ctx.translate(cx + driftX, cy + driftY);
+    ctx.rotate(tilt);
+    ctx.translate(-cx, -cy);
+    ctx.strokeStyle = `rgba(255, 130, 150, ${lineAlpha * 1.05})`;
+  } else {
+    ctx.strokeStyle = `rgba(255, 232, 163, ${lineAlpha})`;
+  }
   ctx.lineWidth = 1.5;
   ctx.setLineDash([8, 8]);
 
