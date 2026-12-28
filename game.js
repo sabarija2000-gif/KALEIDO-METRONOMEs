@@ -13,6 +13,10 @@ const overlayTitle = document.getElementById("overlayTitle");
 const overlayMessage = document.getElementById("overlayMessage");
 const startBtn = document.getElementById("startBtn");
 
+const rhythmMarker = document.getElementById("rhythmMarker");
+const bpmLabel = document.getElementById("bpmLabel");
+const beatDots = Array.from(document.querySelectorAll("#beatDots .beat-dot"));
+
 // ---------------------------------------------------------------------------
 // Game Configuration & State
 // ---------------------------------------------------------------------------
@@ -303,6 +307,21 @@ function updateMetronome(dt) {
     metronome.lastBeat = currentBeat;
     metronome.beatPulse = 1;
     metronome.rings.push({ radius: 18, alpha: 0.65 });
+
+    // Update 4-beat diamond pip indicator
+    const beatIndex = ((currentBeat % 4) + 4) % 4;
+    beatDots.forEach((dot, idx) => {
+      dot.classList.toggle("active", idx === beatIndex);
+    });
+  }
+
+  // Update sliding timing marker in the HUD
+  if (rhythmMarker) {
+    const pct = 50 + metronome.swing * 46;
+    rhythmMarker.style.left = `${pct}%`;
+  }
+  if (bpmLabel) {
+    bpmLabel.textContent = `${metronome.bpm} BPM`;
   }
 
   metronome.beatPulse = Math.max(0, metronome.beatPulse - dt * 3.5);

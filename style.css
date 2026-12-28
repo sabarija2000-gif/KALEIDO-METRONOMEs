@@ -40,6 +40,72 @@ body {
   color: #ffd166;
 }
 
+.metronome-hud {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.beat-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.beat-dot {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 209, 102, 0.45);
+  transition: transform 0.1s ease, background 0.1s ease, box-shadow 0.1s ease;
+}
+
+.beat-dot.active {
+  background: #ffd166;
+  box-shadow: 0 0 10px rgba(255, 209, 102, 0.9);
+  transform: rotate(45deg) scale(1.25);
+}
+
+.rhythm-track {
+  position: relative;
+  width: 84px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: visible;
+}
+
+.rhythm-center {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  width: 2px;
+  height: 10px;
+  background: rgba(255, 209, 102, 0.5);
+  transform: translateX(-50%);
+}
+
+.rhythm-marker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: #fff3c4;
+  border: 1.5px solid #ffd166;
+  box-shadow: 0 0 8px rgba(255, 209, 102, 0.85);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.bpm-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #ffe082;
+  letter-spacing: 0.4px;
+}
+
 .canvas-container {
   position: relative;
   width: 100%;
