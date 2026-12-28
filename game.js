@@ -33,18 +33,30 @@ const GROUND_Y = GAME_HEIGHT - 44;
 const GRAVITY = 1280;
 const JUMP_VELOCITY = -540;
 
+// ---------------------------------------------------------------------------
+// Symmetry-Shard Metronome
+// ---------------------------------------------------------------------------
+const metronome = {
+  bpm: 72,
+  phase: 0,        // continuous beat progress
+  swing: 0,        // -1..1 pendulum angle factor
+  beatPulse: 0,    // 1 on tick, decays to 0
+  lastBeat: -1,
+  rings: [],       // expanding pulse rings
+};
+
 // Symmetrical stained-glass platforms inside the rose window (one-way)
 const platforms = [
-  // Tier 1 (lower left & right)
-  { x: 110, y: 368, w: 165, h: 16, color: "#3a86ff" },
-  { x: 525, y: 368, w: 165, h: 16, color: "#3a86ff" },
-  // Tier 2 (center)
-  { x: 310, y: 280, w: 180, h: 16, color: "#f4a261" },
-  // Tier 3 (upper left & right)
-  { x: 145, y: 192, w: 150, h: 16, color: "#2a9d8f" },
-  { x: 505, y: 192, w: 150, h: 16, color: "#2a9d8f" },
-  // Tier 4 (top crown)
-  { x: 325, y: 112, w: 150, h: 16, color: "#e63946" },
+  // Tier 1: mirror horizontal movers controlled by the metronome
+  { baseX: 120, baseY: 368, x: 120, y: 368, prevX: 120, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: 1 },
+  { baseX: 520, baseY: 368, x: 520, y: 368, prevX: 520, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: -1 },
+  // Tier 2: anchored center hub
+  { baseX: 310, baseY: 280, x: 310, y: 280, prevX: 310, prevY: 280, w: 180, h: 16, color: "#f4a261", moveType: "static", amp: 0, dir: 0 },
+  // Tier 3: mirror vertical movers controlled by the metronome
+  { baseX: 145, baseY: 192, x: 145, y: 192, prevX: 145, prevY: 192, w: 150, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 32, dir: 1 },
+  { baseX: 505, baseY: 192, x: 505, y: 192, prevX: 505, prevY: 192, w: 150, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 32, dir: -1 },
+  // Tier 4: top crown sanctuary
+  { baseX: 325, baseY: 112, x: 325, y: 112, prevX: 325, prevY: 112, w: 150, h: 16, color: "#e63946", moveType: "static", amp: 0, dir: 0 },
 ];
 
 const player = {
@@ -201,6 +213,20 @@ function resetGame() {
   player.runCycle = 0;
   player.invulnerableTimer = 0;
   player.trail = [];
+  player.currentPlatform = null;
+
+  metronome.phase = 0;
+  metronome.swing = 0;
+  metronome.beatPulse = 0;
+  metronome.lastBeat = -1;
+  metronome.rings = [];
+
+  for (const plat of platforms) {
+    plat.x = plat.baseX;
+    plat.y = plat.baseY;
+    plat.prevX = plat.baseX;
+    plat.prevY = plat.baseY;
+  }
 
   dustParticles = [];
   hazards = [];
@@ -267,8 +293,53 @@ function spawnDust(x, y, count = 7) {
   }
 }
 
+function updateMetronome(dt) {
+  const beatsPerSecond = metronome.bpm / 60;
+  metronome.phase += dt * beatsPerSecond;
+  metronome.swing = Math.sin(metronome.phase * Math.PI);
+
+  const currentBeat = Math.floor(metronome.phase);
+  if (currentBeat !== metronome.lastBeat) {
+    metronome.lastBeat = currentBeat;
+    metronome.beatPulse = 1;
+    metronome.rings.push({ radius: 18, alpha: 0.65 });
+  }
+
+  metronome.beatPulse = Math.max(0, metronome.beatPulse - dt * 3.5);
+
+  // Update pulse rings
+  for (let i = metronome.rings.length - 1; i >= 0; i--) {
+    const ring = metronome.rings[i];
+    ring.radius += dt * 190;
+    ring.alpha -= dt * 0.9;
+    if (ring.alpha <= 0) metronome.rings.splice(i, 1);
+  }
+
+  // Move synchronized platforms
+  for (const plat of platforms) {
+    plat.prevX = plat.x;
+    plat.prevY = plat.y;
+
+    if (plat.moveType === "mirrorX") {
+      plat.x = plat.baseX + metronome.swing * plat.amp * plat.dir;
+    } else if (plat.moveType === "mirrorY") {
+      plat.y = plat.baseY + metronome.swing * plat.amp * plat.dir;
+    }
+  }
+}
+
 function update(dt) {
   if (state.mode !== "playing") return;
+
+  // Tick the Symmetry-Shard Metronome and update moving platforms
+  updateMetronome(dt);
+
+  // Carry the player along with the moving platform they're standing on
+  if (player.onGround && player.currentPlatform) {
+    const p = player.currentPlatform;
+    player.x += p.x - p.prevX;
+    player.y += p.y - p.prevY;
+  }
 
   // Horizontal smooth movement (acceleration + friction)
   let moveX = 0;
@@ -313,11 +384,12 @@ function update(dt) {
 
   // One-way platform collisions (only when falling)
   let landed = false;
+  let landedPlatform = null;
   if (player.vy >= 0) {
     const newBottom = player.y + player.radius;
     for (const plat of platforms) {
       const withinX = player.x + player.radius * 0.6 > plat.x && player.x - player.radius * 0.6 < plat.x + plat.w;
-      if (withinX && prevBottom <= plat.y + 6 && newBottom >= plat.y) {
+      if (withinX && prevBottom <= plat.prevY + 8 && newBottom >= plat.y) {
         player.y = plat.y - player.radius;
         if (!wasOnGround && player.vy > 180) {
           player.scaleX = 1.26;
@@ -326,6 +398,7 @@ function update(dt) {
         }
         player.vy = 0;
         landed = true;
+        landedPlatform = plat;
         break;
       }
     }
@@ -344,6 +417,7 @@ function update(dt) {
   }
 
   player.onGround = landed;
+  player.currentPlatform = landedPlatform;
 
   // Clamp player inside horizontal canvas bounds
   player.x = Math.max(player.radius, Math.min(GAME_WIDTH - player.radius, player.x));
@@ -843,8 +917,79 @@ function drawPlatforms() {
   }
 }
 
+function drawMetronome() {
+  const cx = GAME_WIDTH / 2;
+  const cy = GAME_HEIGHT / 2;
+
+  ctx.save();
+
+  // Expanding beat pulse rings from center of the rose window
+  for (const ring of metronome.rings) {
+    ctx.strokeStyle = `rgba(255, 224, 130, ${ring.alpha * 0.45})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ring.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Pendulum anchor at top center
+  const pivotX = GAME_WIDTH / 2;
+  const pivotY = 22;
+  const armLength = 52;
+  const angle = metronome.swing * 0.62;
+  const shardX = pivotX + Math.sin(angle) * armLength;
+  const shardY = pivotY + Math.cos(angle) * armLength;
+
+  // Faint arc guide
+  ctx.strokeStyle = "rgba(255, 224, 130, 0.25)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(pivotX, pivotY, armLength, Math.PI / 2 - 0.65, Math.PI / 2 + 0.65);
+  ctx.stroke();
+
+  // Pendulum rod
+  ctx.strokeStyle = "#ffe082";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(pivotX, pivotY);
+  ctx.lineTo(shardX, shardY);
+  ctx.stroke();
+
+  // Anchor gem
+  ctx.fillStyle = "#ffe082";
+  ctx.beginPath();
+  ctx.arc(pivotX, pivotY, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Symmetry-Shard diamond crystal
+  const pulseScale = 1 + metronome.beatPulse * 0.35;
+  ctx.save();
+  ctx.translate(shardX, shardY);
+  ctx.rotate(-angle * 0.5);
+  ctx.scale(pulseScale, pulseScale);
+
+  ctx.shadowColor = "#ffd166";
+  ctx.shadowBlur = 12 + metronome.beatPulse * 14;
+  ctx.fillStyle = metronome.beatPulse > 0.35 ? "#fff6cc" : "#ffd166";
+  ctx.beginPath();
+  ctx.moveTo(0, -12);
+  ctx.lineTo(8, 0);
+  ctx.lineTo(0, 12);
+  ctx.lineTo(-8, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = "#161221";
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
+}
+
 function render() {
   drawBackground();
+  drawMetronome();
   drawPlatforms();
   drawGroundAndDust();
   drawStar();
