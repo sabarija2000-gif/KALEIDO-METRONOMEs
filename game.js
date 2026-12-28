@@ -61,18 +61,18 @@ const metronome = {
   rings: [],       // expanding pulse rings
 };
 
-// Stained-glass platforms: some mirrored, some moving asymmetrically on either side
+// Stained-glass platforms: some mirrored, some moving asymmetrically, some unstable (crumble 2s after stepping)
 const platforms = [
-  // Tier 1: left moves in 1:1 fundamental sway, right moves faster in counter-rhythm (1.5x)
-  { baseX: 120, baseY: 368, x: 120, y: 368, prevX: 120, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: 1, freq: 1, offset: 0, pulse: 0 },
-  { baseX: 520, baseY: 368, x: 520, y: 368, prevX: 520, prevY: 368, w: 160, h: 16, color: "#4895ef", moveType: "mirrorX", amp: 55, dir: -1, freq: 1.5, offset: Math.PI / 3, pulse: 0 },
+  // Tier 1: left moves in 1:1 fundamental sway, right moves faster in counter-rhythm (1.5x) & is unstable
+  { baseX: 120, baseY: 368, x: 120, y: 368, prevX: 120, prevY: 368, w: 160, h: 16, color: "#3a86ff", moveType: "mirrorX", amp: 65, dir: 1, freq: 1, offset: 0, pulse: 0, unstable: false },
+  { baseX: 520, baseY: 368, x: 520, y: 368, prevX: 520, prevY: 368, w: 160, h: 16, color: "#f77f00", moveType: "mirrorX", amp: 55, dir: -1, freq: 1.5, offset: Math.PI / 3, pulse: 0, unstable: true, crumbleTimer: 0, triggered: false, broken: false, respawnTimer: 0 },
   // Tier 2: center hub crossing the symmetry line with slow drift
-  { baseX: 310, baseY: 280, x: 310, y: 280, prevX: 310, prevY: 280, w: 180, h: 16, color: "#f4a261", moveType: "mirrorX", amp: 38, dir: 1, freq: 0.5, offset: Math.PI / 2, pulse: 0 },
-  // Tier 3: left rises/falls at 1.5x, right rises/falls at 1x offset (asymmetric vertical sides!)
-  { baseX: 145, baseY: 192, x: 145, y: 192, prevX: 145, prevY: 192, w: 150, h: 16, color: "#2a9d8f", moveType: "mirrorY", amp: 36, dir: 1, freq: 1.5, offset: 0, pulse: 0 },
-  { baseX: 505, baseY: 192, x: 505, y: 192, prevX: 505, prevY: 192, w: 150, h: 16, color: "#00b4d8", moveType: "mirrorY", amp: 40, dir: -1, freq: 1, offset: Math.PI / 4, pulse: 0 },
+  { baseX: 310, baseY: 280, x: 310, y: 280, prevX: 310, prevY: 280, w: 180, h: 16, color: "#f4a261", moveType: "mirrorX", amp: 38, dir: 1, freq: 0.5, offset: Math.PI / 2, pulse: 0, unstable: false },
+  // Tier 3: left rises/falls at 1.5x & is unstable, right rises/falls at 1x offset
+  { baseX: 145, baseY: 192, x: 145, y: 192, prevX: 145, prevY: 192, w: 150, h: 16, color: "#ef476f", moveType: "mirrorY", amp: 36, dir: 1, freq: 1.5, offset: 0, pulse: 0, unstable: true, crumbleTimer: 0, triggered: false, broken: false, respawnTimer: 0 },
+  { baseX: 505, baseY: 192, x: 505, y: 192, prevX: 505, prevY: 192, w: 150, h: 16, color: "#00b4d8", moveType: "mirrorY", amp: 40, dir: -1, freq: 1, offset: Math.PI / 4, pulse: 0, unstable: false },
   // Tier 4: top crown slow horizontal sweep across the axis
-  { baseX: 325, baseY: 112, x: 325, y: 112, prevX: 325, prevY: 112, w: 150, h: 16, color: "#e63946", moveType: "mirrorX", amp: 52, dir: -1, freq: 0.5, offset: 0, pulse: 0 },
+  { baseX: 325, baseY: 112, x: 325, y: 112, prevX: 325, prevY: 112, w: 150, h: 16, color: "#e63946", moveType: "mirrorX", amp: 52, dir: -1, freq: 0.5, offset: 0, pulse: 0, unstable: false },
 ];
 
 const player = {
@@ -249,6 +249,12 @@ function resetGame() {
     plat.prevX = plat.baseX;
     plat.prevY = plat.baseY;
     plat.pulse = 0;
+    if (plat.unstable) {
+      plat.triggered = false;
+      plat.broken = false;
+      plat.crumbleTimer = 0;
+      plat.respawnTimer = 0;
+    }
   }
 
   dustParticles = [];
@@ -385,6 +391,33 @@ function updateMetronome(dt) {
     } else if (plat.moveType === "mirrorY") {
       plat.y = plat.baseY + wave * plat.amp * plat.dir;
     }
+
+    // Update unstable platform crumble/respawn timers
+    if (plat.unstable) {
+      if (plat.broken) {
+        plat.respawnTimer -= dt;
+        if (plat.respawnTimer <= 0) {
+          plat.broken = false;
+          plat.triggered = false;
+          plat.crumbleTimer = 0;
+        }
+      } else if (plat.triggered) {
+        plat.crumbleTimer -= dt;
+        if (Math.random() < dt * 8) {
+          spawnDust(plat.x + randomRange(10, plat.w - 10), plat.y + plat.h, 1);
+        }
+        if (plat.crumbleTimer <= 0) {
+          plat.broken = true;
+          plat.respawnTimer = 3.5;
+          spawnDust(plat.x + plat.w * 0.3, plat.y + plat.h * 0.5, 8);
+          spawnDust(plat.x + plat.w * 0.7, plat.y + plat.h * 0.5, 8);
+          if (player.currentPlatform === plat) {
+            player.currentPlatform = null;
+            player.onGround = false;
+          }
+        }
+      }
+    }
   }
 }
 
@@ -448,6 +481,7 @@ function update(dt) {
   if (player.vy >= 0) {
     const newBottom = player.y + player.radius;
     for (const plat of platforms) {
+      if (plat.broken) continue;
       const withinX = player.x + player.radius * 0.6 > plat.x && player.x - player.radius * 0.6 < plat.x + plat.w;
       if (withinX && prevBottom <= plat.prevY + 8 && newBottom >= plat.y) {
         player.y = plat.y - player.radius;
@@ -455,6 +489,11 @@ function update(dt) {
           player.scaleX = 1.26;
           player.scaleY = 0.76;
           spawnDust(player.x, plat.y, 7);
+        }
+        // Trigger unstable floor crumble timer (2 seconds) on step
+        if (plat.unstable && !plat.triggered) {
+          plat.triggered = true;
+          plat.crumbleTimer = 2.0;
         }
         player.vy = 0;
         landed = true;
@@ -935,19 +974,45 @@ function drawPlatforms() {
   for (const plat of platforms) {
     ctx.save();
 
+    if (plat.broken) {
+      // Faint ghost outline while respawning
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.setLineDash([5, 6]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      continue;
+    }
+
+    // Shake effect as an unstable platform is about to crumble
+    let shakeX = 0;
+    let shakeY = 0;
+    if (plat.unstable && plat.triggered) {
+      const urgency = 1 - Math.max(0, plat.crumbleTimer) / 2.0;
+      const amp = 1.2 + urgency * 3.8;
+      shakeX = (Math.random() - 0.5) * amp * 2;
+      shakeY = (Math.random() - 0.5) * amp;
+    }
+
+    const px = plat.x + shakeX;
+    const py = plat.y + shakeY;
+
     // Soft drop shadow
     ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
     ctx.beginPath();
-    ctx.roundRect(plat.x + 2, plat.y + 5, plat.w, plat.h, 6);
+    ctx.roundRect(px + 2, py + 5, plat.w, plat.h, 6);
     ctx.fill();
 
     // Dark stone platform body
-    const bodyGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
-    bodyGrad.addColorStop(0, "#3b334a");
+    const bodyGrad = ctx.createLinearGradient(0, py, 0, py + plat.h);
+    bodyGrad.addColorStop(0, plat.unstable ? "#4a3338" : "#3b334a");
     bodyGrad.addColorStop(1, "#181422");
     ctx.fillStyle = bodyGrad;
     ctx.beginPath();
-    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+    ctx.roundRect(px, py, plat.w, plat.h, 6);
     ctx.fill();
 
     // Glowing stained-glass top bevel (brightens at rhythm peak)
@@ -955,22 +1020,45 @@ function drawPlatforms() {
     ctx.shadowColor = plat.color;
     ctx.shadowBlur = 10 + (plat.pulse || 0) * 14;
     ctx.beginPath();
-    ctx.roundRect(plat.x + 3, plat.y + 1, plat.w - 6, 5, 3);
+    ctx.roundRect(px + 3, py + 1, plat.w - 6, 5, 3);
     ctx.fill();
     ctx.shadowBlur = 0;
+
+    // Depleting timer bar on unstable platforms after stepping on them
+    if (plat.unstable && plat.triggered) {
+      const ratio = Math.max(0, plat.crumbleTimer / 2.0);
+      ctx.fillStyle = "#ffe082";
+      ctx.beginPath();
+      ctx.roundRect(px + 3, py + 1, (plat.w - 6) * ratio, 5, 3);
+      ctx.fill();
+    }
+
+    // Visual cracks on unstable platforms
+    if (plat.unstable) {
+      ctx.strokeStyle = "rgba(18, 12, 22, 0.85)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(px + plat.w * 0.3, py + 2);
+      ctx.lineTo(px + plat.w * 0.34, py + plat.h * 0.55);
+      ctx.lineTo(px + plat.w * 0.28, py + plat.h - 1);
+      ctx.moveTo(px + plat.w * 0.68, py + 2);
+      ctx.lineTo(px + plat.w * 0.63, py + plat.h * 0.6);
+      ctx.lineTo(px + plat.w * 0.71, py + plat.h - 1);
+      ctx.stroke();
+    }
 
     // Lead outline
     ctx.strokeStyle = "#10111a";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+    ctx.roundRect(px, py, plat.w, plat.h, 6);
     ctx.stroke();
 
     // Gold corner rivets
     ctx.fillStyle = "#ffd166";
     ctx.beginPath();
-    ctx.arc(plat.x + 10, plat.y + plat.h * 0.62, 2.2, 0, Math.PI * 2);
-    ctx.arc(plat.x + plat.w - 10, plat.y + plat.h * 0.62, 2.2, 0, Math.PI * 2);
+    ctx.arc(px + 10, py + plat.h * 0.62, 2.2, 0, Math.PI * 2);
+    ctx.arc(px + plat.w - 10, py + plat.h * 0.62, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
