@@ -281,30 +281,227 @@ function update(dt) {
 }
 
 // ---------------------------------------------------------------------------
+// Stained-Glass Rose Window Environment (Offscreen Cached)
+// ---------------------------------------------------------------------------
+const bgCanvas = document.createElement("canvas");
+bgCanvas.width = GAME_WIDTH;
+bgCanvas.height = GAME_HEIGHT;
+const bgCtx = bgCanvas.getContext("2d");
+
+const GLASS_PALETTE = [
+  "#e63946", // ruby
+  "#f4a261", // amber
+  "#e9c46a", // gold
+  "#2a9d8f", // emerald
+  "#3a86ff", // sapphire
+  "#8338ec", // amethyst
+  "#ff006e", // magenta
+  "#00b4d8", // cerulean
+];
+
+function drawGlassSegment(c, rInner, rOuter, a1, a2, fillColor, strokeColor = "#12131c", lineWidth = 2.5) {
+  c.beginPath();
+  c.arc(0, 0, rOuter, a1, a2, false);
+  c.arc(0, 0, rInner, a2, a1, true);
+  c.closePath();
+
+  const grad = c.createRadialGradient(0, 0, rInner, 0, 0, rOuter);
+  grad.addColorStop(0, fillColor);
+  grad.addColorStop(0.75, fillColor);
+  grad.addColorStop(1, "#1e1b2e");
+
+  c.fillStyle = grad;
+  c.fill();
+  c.strokeStyle = strokeColor;
+  c.lineWidth = lineWidth;
+  c.stroke();
+}
+
+function drawRoseWindowToCache() {
+  const cx = GAME_WIDTH / 2;
+  const cy = GAME_HEIGHT / 2;
+  const maxR = Math.min(GAME_WIDTH, GAME_HEIGHT) * 0.47;
+
+  // Deep cathedral stone backdrop
+  const stoneGrad = bgCtx.createRadialGradient(cx, cy, maxR * 0.2, cx, cy, GAME_WIDTH * 0.7);
+  stoneGrad.addColorStop(0, "#1c1728");
+  stoneGrad.addColorStop(0.6, "#110f1a");
+  stoneGrad.addColorStop(1, "#07060b");
+  bgCtx.fillStyle = stoneGrad;
+  bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  // Subtle corner mosaic accents
+  bgCtx.save();
+  bgCtx.globalAlpha = 0.22;
+  for (let i = 0; i < 4; i++) {
+    const cornerX = i % 2 === 0 ? 0 : GAME_WIDTH;
+    const cornerY = i < 2 ? 0 : GAME_HEIGHT;
+    const cornerGrad = bgCtx.createRadialGradient(cornerX, cornerY, 10, cornerX, cornerY, 180);
+    cornerGrad.addColorStop(0, i % 2 === 0 ? "#3a86ff" : "#8338ec");
+    cornerGrad.addColorStop(1, "transparent");
+    bgCtx.fillStyle = cornerGrad;
+    bgCtx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  }
+  bgCtx.restore();
+
+  bgCtx.save();
+  bgCtx.translate(cx, cy);
+
+  // Outer carved stone ring
+  bgCtx.beginPath();
+  bgCtx.arc(0, 0, maxR + 14, 0, Math.PI * 2);
+  bgCtx.fillStyle = "#181520";
+  bgCtx.fill();
+  bgCtx.strokeStyle = "#3a3347";
+  bgCtx.lineWidth = 4;
+  bgCtx.stroke();
+
+  const petals = 12;
+  const step = (Math.PI * 2) / petals;
+
+  // Outer jewel border ring
+  for (let i = 0; i < petals * 2; i++) {
+    const a1 = i * (step / 2);
+    const a2 = a1 + step / 2;
+    const color = GLASS_PALETTE[(i * 2) % GLASS_PALETTE.length];
+    drawGlassSegment(bgCtx, maxR * 0.88, maxR, a1, a2, color, "#0f1018", 2.5);
+  }
+
+  // Outer roundel medallions
+  for (let i = 0; i < petals; i++) {
+    const angle = i * step + step / 2;
+    const mx = Math.cos(angle) * (maxR * 0.77);
+    const my = Math.sin(angle) * (maxR * 0.77);
+    const mr = maxR * 0.1;
+
+    bgCtx.save();
+    bgCtx.translate(mx, my);
+    bgCtx.beginPath();
+    bgCtx.arc(0, 0, mr, 0, Math.PI * 2);
+    bgCtx.fillStyle = GLASS_PALETTE[(i + 1) % GLASS_PALETTE.length];
+    bgCtx.fill();
+    bgCtx.strokeStyle = "#11121a";
+    bgCtx.lineWidth = 3;
+    bgCtx.stroke();
+
+    // Inner jewel dot
+    bgCtx.beginPath();
+    bgCtx.arc(0, 0, mr * 0.45, 0, Math.PI * 2);
+    bgCtx.fillStyle = "#fff1c1";
+    bgCtx.fill();
+    bgCtx.stroke();
+    bgCtx.restore();
+  }
+
+  // Main lancet petal ring
+  for (let i = 0; i < petals; i++) {
+    const a1 = i * step;
+    const aMid = a1 + step / 2;
+    const a2 = a1 + step;
+    const color = GLASS_PALETTE[i % GLASS_PALETTE.length];
+
+    // Background wedge
+    drawGlassSegment(bgCtx, maxR * 0.42, maxR * 0.88, a1, a2, color, "#11121a", 3);
+
+    // Pointed petal overlay
+    bgCtx.save();
+    bgCtx.rotate(aMid);
+    bgCtx.beginPath();
+    bgCtx.moveTo(maxR * 0.42, 0);
+    bgCtx.quadraticCurveTo(maxR * 0.58, -maxR * 0.12, maxR * 0.84, 0);
+    bgCtx.quadraticCurveTo(maxR * 0.58, maxR * 0.12, maxR * 0.42, 0);
+    bgCtx.closePath();
+
+    const petalGrad = bgCtx.createLinearGradient(maxR * 0.42, 0, maxR * 0.84, 0);
+    petalGrad.addColorStop(0, GLASS_PALETTE[(i + 3) % GLASS_PALETTE.length]);
+    petalGrad.addColorStop(1, "#ffe5a3");
+    bgCtx.fillStyle = petalGrad;
+    bgCtx.fill();
+    bgCtx.strokeStyle = "#10111a";
+    bgCtx.lineWidth = 2.5;
+    bgCtx.stroke();
+    bgCtx.restore();
+  }
+
+  // Inner diamond lattice ring
+  for (let i = 0; i < petals; i++) {
+    const a1 = i * step;
+    const a2 = a1 + step;
+    drawGlassSegment(bgCtx, maxR * 0.24, maxR * 0.42, a1, a2, GLASS_PALETTE[(i + 5) % GLASS_PALETTE.length], "#10111a", 2.5);
+  }
+
+  // Central luminous sunburst medallion
+  const sunGrad = bgCtx.createRadialGradient(0, 0, 4, 0, 0, maxR * 0.24);
+  sunGrad.addColorStop(0, "#fff8d6");
+  sunGrad.addColorStop(0.55, "#f4a261");
+  sunGrad.addColorStop(1, "#b5179e");
+  bgCtx.beginPath();
+  bgCtx.arc(0, 0, maxR * 0.24, 0, Math.PI * 2);
+  bgCtx.fillStyle = sunGrad;
+  bgCtx.fill();
+  bgCtx.strokeStyle = "#10111a";
+  bgCtx.lineWidth = 4;
+  bgCtx.stroke();
+
+  // Central 12-point star
+  bgCtx.beginPath();
+  const points = 12;
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? maxR * 0.19 : maxR * 0.085;
+    const angle = (i * Math.PI) / points;
+    const sx = Math.cos(angle) * r;
+    const sy = Math.sin(angle) * r;
+    if (i === 0) bgCtx.moveTo(sx, sy);
+    else bgCtx.lineTo(sx, sy);
+  }
+  bgCtx.closePath();
+  bgCtx.fillStyle = "#ffe082";
+  bgCtx.fill();
+  bgCtx.strokeStyle = "#1b1426";
+  bgCtx.lineWidth = 2;
+  bgCtx.stroke();
+
+  // Dark translucent wash so foreground gameplay remains crisp & readable
+  bgCtx.beginPath();
+  bgCtx.arc(0, 0, maxR, 0, Math.PI * 2);
+  bgCtx.fillStyle = "rgba(10, 8, 18, 0.22)";
+  bgCtx.fill();
+
+  bgCtx.restore();
+}
+
+// Build the stained-glass rose window once into the offscreen canvas
+drawRoseWindowToCache();
+
+// ---------------------------------------------------------------------------
 // Render Loop
 // ---------------------------------------------------------------------------
 function drawBackground() {
-  ctx.fillStyle = "#0d1222";
-  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  ctx.drawImage(bgCanvas, 0, 0);
 
-  // Subtle grid
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
-  ctx.lineWidth = 1;
-  const gridSize = 40;
+  // Subtle animated light rays rotating across the stained glass
+  const time = performance.now() * 0.00018;
+  ctx.save();
+  ctx.translate(GAME_WIDTH / 2, GAME_HEIGHT / 2);
+  ctx.rotate(time);
+  ctx.globalCompositeOperation = "screen";
 
-  for (let x = gridSize; x < GAME_WIDTH; x += gridSize) {
+  const rayCount = 6;
+  for (let i = 0; i < rayCount; i++) {
+    ctx.rotate((Math.PI * 2) / rayCount);
+    const rayGrad = ctx.createLinearGradient(0, 0, 260, 0);
+    rayGrad.addColorStop(0, "rgba(255, 240, 190, 0.12)");
+    rayGrad.addColorStop(1, "rgba(255, 240, 190, 0)");
+    ctx.fillStyle = rayGrad;
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, GAME_HEIGHT);
-    ctx.stroke();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(260, -28);
+    ctx.lineTo(260, 28);
+    ctx.closePath();
+    ctx.fill();
   }
 
-  for (let y = gridSize; y < GAME_HEIGHT; y += gridSize) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(GAME_WIDTH, y);
-    ctx.stroke();
-  }
+  ctx.restore();
 }
 
 function drawStar() {
