@@ -5,6 +5,8 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
 const scoreEl = document.getElementById("score");
+const levelEl = document.getElementById("level");
+const timerEl = document.getElementById("timer");
 const highScoreEl = document.getElementById("highScore");
 const livesEl = document.getElementById("lives");
 
@@ -12,6 +14,8 @@ const overlay = document.getElementById("overlay");
 const overlayTitle = document.getElementById("overlayTitle");
 const overlayMessage = document.getElementById("overlayMessage");
 const startBtn = document.getElementById("startBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+const restartBtn = document.getElementById("restartBtn");
 
 const rhythmMarker = document.getElementById("rhythmMarker");
 const bpmLabel = document.getElementById("bpmLabel");
@@ -30,6 +34,7 @@ const state = {
   score: 0,
   highScore: Number(localStorage.getItem(HIGH_SCORE_KEY)) || 0,
   lives: 3,
+  elapsedTime: 0,
   lastTime: 0,
   hazardSpawnTimer: 0,
   guideStep: 0,      // 0: move, 1: jump, 2: feel beat, 3: collect star, 4: done
@@ -190,15 +195,26 @@ window.addEventListener("keyup", (event) => {
   keys.delete(event.key.toLowerCase());
 });
 
-startBtn.addEventListener("click", startGame);
+startBtn.addEventListener("click", () => startGame(1));
+if (pauseBtn) pauseBtn.addEventListener("click", togglePause);
+if (restartBtn) restartBtn.addEventListener("click", () => startGame(state.level));
 
 // ---------------------------------------------------------------------------
 // Helper Functions
 // ---------------------------------------------------------------------------
+function formatTime(seconds) {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 function updateHUD() {
-  scoreEl.textContent = state.score;
-  highScoreEl.textContent = state.highScore;
-  livesEl.textContent = state.lives;
+  if (scoreEl) scoreEl.textContent = state.score;
+  if (levelEl) levelEl.textContent = state.level;
+  if (timerEl) timerEl.textContent = formatTime(state.elapsedTime);
+  if (highScoreEl) highScoreEl.textContent = state.highScore;
+  if (livesEl) livesEl.textContent = state.lives;
+  if (pauseBtn) pauseBtn.textContent = state.mode === "paused" ? "Resume" : "Pause";
 }
 
 function showOverlay(title, message, buttonText) {
@@ -281,7 +297,10 @@ function spawnHazard() {
 // ---------------------------------------------------------------------------
 function resetGame(level = 1) {
   state.level = level;
-  if (level === 1) state.score = 0;
+  if (level === 1) {
+    state.score = 0;
+    state.elapsedTime = 0;
+  }
   state.lives = 3;
   state.hazardSpawnTimer = 0;
 
@@ -542,6 +561,10 @@ function updateMetronome(dt) {
 
 function update(dt) {
   if (state.mode !== "playing") return;
+
+  // Update game timer
+  state.elapsedTime += dt;
+  if (timerEl) timerEl.textContent = formatTime(state.elapsedTime);
 
   // Tick the Symmetry-Shard Metronome and update moving platforms
   updateMetronome(dt);

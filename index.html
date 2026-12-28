@@ -9,7 +9,12 @@
 <body>
   <div class="game-wrapper">
     <header class="hud">
-      <div class="hud-item">Score: <span id="score">0</span></div>
+      <div class="hud-group">
+        <div class="hud-item">Score: <span id="score">0</span></div>
+        <div class="hud-item">Level: <span id="level">1</span></div>
+        <div class="hud-item">Time: <span id="timer">00:00</span></div>
+      </div>
+
       <div class="hud-item metronome-hud" aria-label="Metronome rhythm indicator">
         <div class="beat-dots" id="beatDots">
           <span class="beat-dot active"></span>
@@ -21,9 +26,13 @@
           <div class="rhythm-center"></div>
           <div class="rhythm-marker" id="rhythmMarker"></div>
         </div>
-        <span class="bpm-label" id="bpmLabel">72 BPM</span>
+        <span class="bpm-label" id="bpmLabel">64 BPM</span>
       </div>
-      <div class="hud-item">Best: <span id="highScore">0</span> &nbsp;|&nbsp; Lives: <span id="lives">3</span></div>
+
+      <div class="hud-group hud-actions">
+        <button id="pauseBtn" class="hud-btn" type="button">Pause</button>
+        <button id="restartBtn" class="hud-btn hud-btn-secondary" type="button">Restart</button>
+      </div>
     </header>
 
     <div class="canvas-container">
